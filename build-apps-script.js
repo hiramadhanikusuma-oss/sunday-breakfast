@@ -468,7 +468,15 @@ function simpan_(b) {
     d.settings.pin_hash = sha256_((d.settings.pin_salt || '') + ':' + String(b.pin_baru));
     d.settings.pin_admin = String(b.pin_baru); // terlihat di Sheet db → settings → pin_admin
   }
-  if (Array.isArray(b.menu)) d.menu = b.menu;
+  if (Array.isArray(b.menu)) {
+    /* Stok dan status habis selalu sinkron: stok 0 = habis, stok diisi ulang = otomatis aktif lagi. */
+    b.menu.forEach(function (m) {
+      if (m && m.stok !== null && m.stok !== undefined && !isNaN(Number(m.stok))) {
+        m.habis = Number(m.stok) <= 0;
+      }
+    });
+    d.menu = b.menu;
+  }
   if (Array.isArray(b.bahan)) d.bahan = b.bahan;
   if (Array.isArray(b.transaksi)) d.transaksi = b.transaksi;
   if (Array.isArray(b.pesanan)) d.pesanan = b.pesanan;

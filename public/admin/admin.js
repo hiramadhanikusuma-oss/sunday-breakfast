@@ -283,8 +283,7 @@ function bukaEditor(i) {
     field('Nama menu', '<input class="input" id="fNama" value="' + esc(m.nama) + '">') +
     field('Kategori', '<input class="input" id="fKat" list="katList" value="' + esc(m.kategori) + '"><datalist id="katList">' + kats.map(k=>'<option value="'+esc(k)+'">').join('') + '</datalist>') +
     field('Harga (Rp)', '<input class="input" id="fHarga" type="number" min="0" value="' +Number(m.harga||0)+ '">') +
-    field('Stok', '<input class="input" id="fStok" type="number" min="0" value="' +Number(m.stok || 0)+ '">') +
-    field('Ikon (kalau tanpa foto)', '<input class="input" id="fIkon" value="' + esc(m.ikon||'') + '">') +
+    field('Stok', '<input class="input" id="fStok" type="number" min="0" value="' +Number(m.stok || 0)+ '">') +    field('Ikon (kalau tanpa foto)', '<input class="input" id="fIkon" value="' + esc(m.ikon||'') + '">') +
     field('Foto Produk', '<div class="foto-row"><input class="input" id="fFoto" value="' + esc(m.foto||'') + '" placeholder="/assets/produk/...">' +
       '<button class="btn btn-ghost btn-sm" id="fUploadBtn" type="button">↑ Upload</button>' +
       '<input type="file" id="fUploadFile" accept="image/png,image/jpeg,image/webp" hidden></div>' +
@@ -298,6 +297,9 @@ function bukaEditor(i) {
     '<div class="modal-foot"><button class="btn btn-ghost" id="fBatal">Batal</button><button class="btn btn-dark" id="fSimpan">Simpan</button></div></div>';
   document.body.appendChild(bg);
   $('#fBatal').onclick = () => bg.remove();
+  /* Stok 0 = otomatis habis; stok diisi ulang = otomatis aktif lagi (sinkron dengan web). */
+  const fStokEl = $('#fStok'), fHabisEl = $('#fHabis');
+  fStokEl.addEventListener('input', () => { fHabisEl.checked = Number(fStokEl.value) <= 0; });
   $('#fUploadBtn').onclick = () => $('#fUploadFile').click();
   $('#fUploadFile').onchange = async () => {
     const file = $('#fUploadFile').files[0];
@@ -317,7 +319,7 @@ function bukaEditor(i) {
       nama: $('#fNama').value.trim(), kategori: $('#fKat').value.trim() || 'Lainnya',
       harga: Number($('#fHarga').value) || 0, stok: Math.max(0, Number($('#fStok').value) || 0), ikon: $('#fIkon').value.trim(),
       foto: $('#fFoto').value.trim(), deskripsi: $('#fDesc').value.trim(),
-      habis: $('#fHabis').checked, aktif: $('#fAktif').checked, unggulan: $('#fUnggulan').checked, is_mix: $('#fMix').checked
+      habis: Math.max(0, Number($('#fStok').value) || 0) <= 0 ? true : $('#fHabis').checked, aktif: $('#fAktif').checked, unggulan: $('#fUnggulan').checked, is_mix: $('#fMix').checked
     };
     if (!data.nama) return toast('Nama menu wajib diisi');
     if (baru) menuDraft.push(data); else menuDraft[i] = data;

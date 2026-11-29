@@ -19,7 +19,8 @@ function apiJsonp(url, param) {
     }
     window[nama] = d => { bersihkan(); resolve(d); };
     s.onerror = () => { bersihkan(); reject(new Error('Gagal memuat data online')); };
-    s.src = url + sep + param + '=' + encodeURIComponent(nama);
+    /* Cache-buster supaya polling stok selalu dapat data terbaru, bukan respons cache browser. */
+    s.src = url + sep + param + '=' + encodeURIComponent(nama) + '&_=' + Date.now();
     document.head.appendChild(s);
   });
 }
