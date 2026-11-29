@@ -365,6 +365,10 @@ textarea.op-input { resize: vertical; min-height: 70px; }
 .mix-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 10px; }
 .mix-item { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 14px; text-align: center; transition: border-color .3s, transform .3s; }
 .mix-item.aktif { border-color: var(--accent-dark); background: #F3F9DF; }
+.mix-item.habis { opacity: .45; }
+.mix-item.habis .mq { pointer-events: none; }
+.mix-stok { font-size: .62rem; font-weight: 700; margin-top: 4px; color: var(--muted); letter-spacing: .04em; }
+.mix-item.habis .mix-stok { color: #C62828; }
 .mix-item img, .mix-ikon { width: 62px; height: 62px; object-fit: cover; border-radius: 12px; margin: 0 auto 10px; display: grid; place-items: center; font-size: 1.6rem; }
 .mix-nama { font-size: .75rem; font-weight: 800; line-height: 1.3; }
 .mix-qty { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; }

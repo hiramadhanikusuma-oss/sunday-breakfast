@@ -480,8 +480,8 @@ function tambahCart(m, mix, pilihan) {
   renderCart();
 }
 function bukaMixKasir(mixItem) {
-  const rasaList = (DB.menu||[]).filter(x => x.kategori === 'Lumpia' && x.aktif !== false && !stokHabis(x));
-  if (!rasaList.length) return toast('Belum ada rasa lumpia ready');
+  const rasaList = (DB.menu||[]).filter(x => x.kategori === 'Lumpia' && x.aktif !== false);
+  if (!rasaList.length) return toast('Belum ada rasa lumpia');
   const dipilih = {};
   const modal = document.createElement('div');
   modal.className = 'modal-bg';
@@ -489,14 +489,17 @@ function bukaMixKasir(mixItem) {
   function draw() {
     const total = Object.values(dipilih).reduce((a,b) => a+b, 0);
     modal.innerHTML = '<div class="modal-box mix-box"><h3>🧊 Pilih 6 Rasa Lumpia</h3>' +
-      '<p style="color:var(--muted);font-size:.78rem;margin:6px 0 16px">Pilih <b>'+total+'/6</b> — campur boleh, rasa sama juga boleh.</p>' +
+      '<p style="color:var(--muted);font-size:.78rem;margin:6px 0 16px">Pilih <b>'+total+'/6</b> — <b>1 pcs per rasa</b>. Rasa yang stoknya habis tidak bisa dipilih.</p>' +
       '<div class="mix-grid">' + rasaList.map(r => {
         const q = dipilih[r.id] || 0;
-        return '<div class="mix-item' + (q ? ' aktif' : '') + '">' +
+        const habis = stokHabis(r);
+        return '<div class="mix-item' + (q ? ' aktif' : '') + (habis ? ' habis' : '') + '">' +
           (r.foto ? '<img src="'+esc(r.foto)+'" alt="">' : '<div class="ph">'+(r.ikon||'🥟')+'</div>') +
           '<b>' + esc(r.nama) + '</b>' +
-          '<div class="mix-qty"><button class="mq" data-id="'+esc(r.id)+'" data-a="min" '+(q?'':'disabled')+'>−</button><span>'+q+'</span>' +
-          '<button class="mq plus" data-id="'+esc(r.id)+'" data-a="plus" '+(total>=6?'disabled':'')+'>＋</button></div></div>';
+          '<small style="display:block;color:'+(habis?'#C62828':'var(--muted)')+'">' + (habis ? 'HABIS' : 'Sisa '+(r.stok ?? '∞')) + '</small>' +
+          '<div class="mix-qty">' + (q
+            ? '<button class="mq" data-id="'+esc(r.id)+'" data-a="min">−</button><span>1</span>'
+            : (habis ? '' : '<button class="mq plus" data-id="'+esc(r.id)+'" data-a="plus" '+(total>=6?'disabled':'')+'>＋</button>')) + '</div></div>';
       }).join('') + '</div>' +
       '<div class="modal-foot"><button class="btn btn-ghost" id="mixBatal">Batal</button>' +
       '<button class="btn btn-accent" id="mixOk" '+(total!==6?'disabled':'')+'>✔ Tambah ('+total+'/6)</button></div></div>';
@@ -506,15 +509,17 @@ function bukaMixKasir(mixItem) {
       if (b.dataset.a === 'plus') {
         if (total >= 6) return toast('Sudah 6 pcs ya!');
         const r = rasaList.find(x => x.id === id);
-        if (r && (dipilih[id] || 0) >= Number(r.stok)) return toast('Stok ' + r.nama + ' tinggal ' + r.stok);
-        dipilih[id] = (dipilih[id] || 0) + 1;
-      } else if (dipilih[id]) { dipilih[id]--; if (!dipilih[id]) delete dipilih[id]; }
+        if (!r) return;
+        if (stokHabis(r)) return toast('Stok ' + r.nama + ' sudah habis');
+        if (dipilih[id]) return toast('1 rasa 1 pcs ya — pilih rasa lain');
+        dipilih[id] = 1;
+      } else if (dipilih[id]) { delete dipilih[id]; }
       draw();
     });
     if (total === 6) $('#mixOk').onclick = () => {
-      const detail = rasaList.filter(r => dipilih[r.id]).map(r => dipilih[r.id] + '× ' + r.nama).join(', ');
+      const detail = rasaList.filter(r => dipilih[r.id]).map(r => '1× ' + r.nama).join(', ');
       const pilihan = {};
-      rasaList.forEach(r => { if (dipilih[r.id]) pilihan[r.id] = dipilih[r.id]; });
+      rasaList.forEach(r => { if (dipilih[r.id]) pilihan[r.id] = 1; });
       tambahCart(mixItem, detail, pilihan);
       modal.remove();
       toast('✔ Frozen Mix 6 pcs ditambah');
@@ -625,55 +630,75 @@ function renderHpp() {
     return '<tr><td><b>'+esc(m.nama)+'</b><br><small style="color:var(--muted)">'+(m.resep||[]).length+' bahan</small></td>' +
       '<td>'+rp(m.harga)+'</td><td><b>'+rp(hpp)+'</b></td>' +
       '<td><b style="color:'+(laba>=0?'#2E8B23':'#C62828')+'">'+rp(laba)+'</b></td>' +
-      '<td>'+margin+'%</td><td>'+rp(saran)+'</td>' +
-      '<td><button class="btn btn-ghost btn-sm" data-resep="'+esc(m.id)+'">Atur Resep</button></td></tr>';
+      '<td>'+margin+'%</td><td><b>'+rp(saran)+'</b></td>' +
+      '<td><button class="btn btn-ghost btn-sm" data-resep="'+esc(m.id)+'">Atur Resep</button> ' +
+      '<button class="btn btn-accent btn-sm" data-saran="'+esc(m.id)+'" data-nilai="'+saran+'">Pakai</button></td></tr>';
   }).join('');
   const rata = (DB.menu||[]).length ? Math.round(totalMargin/(DB.menu||[]).length) : 0;
   $('#hppRata').textContent = 'Rata-rata margin ' + rata + '%';
   $$('[data-resep]').forEach(b => b.onclick = () => editorResep(b.dataset.resep));
+  $$('[data-saran]').forEach(b => b.onclick = async () => {
+    const m = (DB.menu||[]).find(x => x.id === b.dataset.saran);
+    if (!m) return;
+    m.harga = Number(b.dataset.nilai) || m.harga;
+    try {
+      await post('/api/admin/save', { menu: DB.menu });
+      renderHpp(); toast('✓ Harga '+m.nama+' = '+rp(m.harga));
+    } catch (e) { toast(e.message); }
+  });
 }
 function editorResep(id) {
   const m = DB.menu.find(x => x.id === id);
   if (!m) return;
   const resep = JSON.parse(JSON.stringify(m.resep || []));
+  const s = DB.settings || {};
+  const target = Number(s.target_hpp) || 60;
+  const saranMenu = hpp => Math.ceil(hpp / Math.max(1, target / 100) / 500) * 500;
   const bg = document.createElement('div'); bg.className = 'modal-bg';
+  function hrgSatuan(r) { return Number(r.harga) || 0; }
+  function sub(r) { return (Number(r.qty) || 0) * hrgSatuan(r); }
+  function totalHpp() { return resep.reduce((a, r) => a + sub(r), 0); }
   function draw() {
-    const total = resep.reduce((a,r) => a + Number(r.qty||0) * Number(r.harga||0), 0);
+    const total = totalHpp();
+    const saran = saranMenu(total);
     bg.innerHTML = '<div class="modal-box resep-modal"><h3>Resep — '+esc(m.nama)+'</h3>' +
-      '<p style="color:var(--muted);font-size:.76rem;margin:6px 0 16px">Isi bahan, jumlah, dan harga satuan. HPP dihitung otomatis.</p>' +
-      '<div class="table-scroll resep-scroll"><table class="menu-table resep-table"><thead><tr><th>Bahan</th><th>Qty</th><th>Satuan</th><th>Harga Satuan</th><th>Subtotal</th><th></th></tr></thead><tbody>' +
+      '<p class="resep-note" style="margin:6px 0 12px">Contoh: beli <b>1 kg daging Rp 120.000</b> → isi kemasan <b>1000</b> gram, harga kemasan <b>120000</b> → harga per gram otomatis <b>Rp 120</b>. Lalu isi <b>pakai per porsi</b> mis. <b>30 gram</b> → subtotal Rp 3.600.</p>' +
+      '<div class="table-scroll resep-scroll"><table class="menu-table resep-table"><thead><tr><th>Bahan</th><th>Pakai/ porsi</th><th>Satuan</th><th>Isi 1 kemasan</th><th>Harga 1 kemasan</th><th>Hrg/satuan</th><th>Subtotal</th><th></th></tr></thead><tbody>' +
       resep.map((r,i) => '<tr>' +
         '<td><input class="input" data-r="'+i+'" data-k="nama" value="'+esc(r.nama||'')+'" placeholder="Nama bahan"></td>' +
-        '<td><input class="input" style="width:70px" type="number" min="0" step="any" data-r="'+i+'" data-k="qty" value="'+Number(r.qty||0)+'"></td>' +
-        '<td><input class="input" style="width:80px" data-r="'+i+'" data-k="satuan" value="'+esc(r.satuan||'pcs')+'"></td>' +
-        '<td><input class="input" style="width:110px" type="number" min="0" data-r="'+i+'" data-k="harga" value="'+Number(r.harga||0)+'"></td>' +
-        '<td><b>'+rp(Number(r.qty||0)*Number(r.harga||0))+'</b></td>' +
+        '<td><input class="input" style="width:70px" type="number" min="0" step="any" data-r="'+i+'" data-k="qty" value="'+(Number(r.qty)||0)+'"></td>' +
+        '<td><input class="input" style="width:76px" data-r="'+i+'" data-k="satuan" value="'+esc(r.satuan||'gram')+'" placeholder="gram"></td>' +
+        '<td><input class="input" style="width:88px" type="number" min="0" step="any" data-r="'+i+'" data-k="isi_kemasan" value="'+(r.isi_kemasan!==undefined&&r.isi_kemasan!==null?Number(r.isi_kemasan):'')+'" placeholder="cth 1000"></td>' +
+        '<td><input class="input" style="width:100px" type="number" min="0" step="any" data-r="'+i+'" data-k="harga_kemasan" value="'+(r.harga_kemasan!==undefined&&r.harga_kemasan!==null?Number(r.harga_kemasan):'')+'" placeholder="cth 120000"></td>' +
+        '<td><input class="input" style="width:96px" type="number" min="0" step="any" data-r="'+i+'" data-k="harga" value="'+hrgSatuan(r)+'" title="Bisa diedit langsung"></td>' +
+        '<td><b>'+rp(sub(r))+'</b></td>' +
         '<td><button class="btn btn-danger btn-sm" data-rd="'+i+'">✕</button></td></tr>').join('') +
       '</tbody></table></div>' +
       '<button class="btn btn-ghost btn-sm" id="rTambah" style="margin-top:12px">+ Tambah Bahan</button>' +
       '<div class="resep-total">HPP per porsi: <b>'+rp(total)+'</b></div>' +
-      '<div class="modal-foot"><button class="btn btn-ghost" id="rBatal">Batal</button><button class="btn btn-dark" id="rOk">Simpan Resep</button></div></div>';
+      '<div class="resep-saran">💡 Rekomendasi harga jual: <b>'+rp(saran)+'</b> (HPP '+target+'% → margin ±'+(100-target)+'%). Harga saat ini: <b>'+rp(m.harga)+'</b></div>' +
+      '<div class="modal-foot"><button class="btn btn-ghost" id="rBatal">Batal</button>' +
+      '<button class="btn btn-ghost" id="rSaran">Pakai Harga Saran</button>' +
+      '<button class="btn btn-dark" id="rOk">Simpan Resep</button></div></div>';
     $$('[data-r]').forEach(inp => inp.onchange = () => {
       const r = resep[+inp.dataset.r], k = inp.dataset.k;
-      r[k] = (k === 'qty' || k === 'harga') ? (Number(inp.value)||0) : inp.value;
-      updateTotal();
+      if (k === 'qty' || k === 'harga' || k === 'isi_kemasan' || k === 'harga_kemasan') r[k] = Number(inp.value) || 0;
+      else r[k] = inp.value;
+      /* Kalau isi kemasan + harga kemasan diisi, harga/satuan dihitung otomatis. */
+      if ((k === 'isi_kemasan' || k === 'harga_kemasan') && Number(r.isi_kemasan) > 0 && Number(r.harga_kemasan) > 0) {
+        r.harga = Math.round(Number(r.harga_kemasan) / Number(r.isi_kemasan) * 100) / 100;
+      }
+      draw();
     });
-    function updateTotal() {
-      const baris = bg.querySelectorAll('.resep-table tbody tr');
-      baris.forEach((tr,i) => {
-        const sub = tr.querySelector('td:nth-child(5) b');
-        if (sub) sub.textContent = rp(Number(resep[i].qty||0)*Number(resep[i].harga||0));
-      });
-      bg.querySelector('.resep-total b').textContent = rp(resep.reduce((a,r) => a + Number(r.qty||0)*Number(r.harga||0), 0));
-    }
-    $$('[data-rd]').forEach(b => b.onclick = () => { resep.splice(+b.dataset.rd,1); bg.innerHTML=''; draw(); });
-    $('#rTambah').onclick = () => { resep.push({ nama:'', qty:1, satuan:'pcs', harga:0 }); bg.innerHTML=''; draw(); };
+    $$('[data-rd]').forEach(b => b.onclick = () => { resep.splice(+b.dataset.rd,1); draw(); });
+    $('#rTambah').onclick = () => { resep.push({ nama:'', qty:1, satuan:'gram', harga:0, isi_kemasan:'', harga_kemasan:'' }); draw(); };
     $('#rBatal').onclick = () => bg.remove();
+    $('#rSaran').onclick = () => { m.harga = saranMenu(totalHpp()); toast('Harga jual diubah ke '+rp(m.harga)+' — klik Simpan Resep untuk menyimpan'); draw(); };
     $('#rOk').onclick = async () => {
       resep.forEach(r => { r.nama = String(r.nama||'').trim() || 'Bahan'; });
       m.resep = resep;
-      m.hpp = resep.reduce((a,r) => a + Number(r.qty||0)*Number(r.harga||0), 0);
-      try { await post('/api/admin/save', { menu:DB.menu }); bg.remove(); renderAll(); toast('✓ Resep & HPP tersimpan'); }
+      m.hpp = totalHpp();
+      try { await post('/api/admin/save', { menu:DB.menu }); bg.remove(); renderAll(); toast('✓ Resep & HPP tersimpan (HPP '+rp(m.hpp)+', harga '+rp(m.harga)+')'); }
       catch(e) { toast(e.message); }
     };
   }

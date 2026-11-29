@@ -248,6 +248,10 @@ body.drawer-buka { overflow: hidden; }
 .mix-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin: 14px 0 20px; max-height: 420px; overflow-y: auto; }
 .mix-item { border: 1px solid var(--line); border-radius: 12px; padding: 10px; text-align: center; background: var(--white); }
 .mix-item.aktif { border-color: var(--brand); background: #F5F7FF; }
+.mix-item.habis { opacity: .45; }
+.mix-item.habis .mq { pointer-events: none; }
+.resep-note { color: var(--muted); font-size: .72rem; line-height: 1.5; }
+.resep-saran { margin-top: 10px; padding: 10px 14px; background: #FFF9D6; border: 1px dashed #E4CE4B; border-radius: 10px; font-size: .8rem; }
 .mix-item img, .mix-item .ph { width: 100%; height: 70px; object-fit: cover; border-radius: 8px; background: var(--paper-2); display: grid; place-items: center; font-size: 1.6rem; }
 .mix-item b { display: block; font-size: .68rem; margin-top: 8px; line-height: 1.25; }
 .mix-qty { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; }
