@@ -131,9 +131,9 @@
       <!-- HPP -->
       <section class="view" id="view-hpp">
         <div class="panel">
-          <div class="panel-head"><div><h3>HPP dari Resep</h3><p>Klik “Atur Resep” untuk menghitung HPP otomatis dari bahan &amp; jumlahnya.</p></div>
+          <div class="panel-head"><div><h3>HPP dari Resep</h3><p>Klik “Atur Resep” untuk menghitung HPP otomatis dari bahan &amp; jumlahnya. *HPP Penuh = HPP bahan + kemasan per pcs + alokasi biaya operasional (rasio dari penjualan 7 hari terakhir).</p></div>
             <span class="chip" id="hppRata">Rata-rata margin 0%</span></div>
-          <table class="menu-table"><thead><tr><th>Menu</th><th>Harga Jual</th><th>HPP / porsi</th><th>Laba</th><th>Margin</th><th>Rekomendasi Harga</th><th>Aksi</th></tr></thead><tbody id="hppBody"></tbody></table>
+          <table class="menu-table"><thead><tr><th>Menu</th><th>Harga Jual</th><th>HPP Bahan / porsi</th><th>HPP Penuh*</th><th>Laba</th><th>Margin</th><th>Rekomendasi Harga</th><th>Aksi</th></tr></thead><tbody id="hppBody"></tbody></table>
         </div>
       </section>
 
@@ -191,6 +191,7 @@
             <label class="field"><span>Susut / waste (%)</span><input class="input" id="aturSusut" type="number" min="0" max="100"></label>
             <label class="field"><span>Pajak UMKM (% omzet)</span><input class="input" id="aturPajak" type="number" min="0" max="100" step="0.1"></label>
             <label class="field"><span>Hari buka / bulan</span><input class="input" id="aturHari" type="number" min="1" max="31"></label>
+            <label class="field"><span>Kemasan per pcs (Rp)</span><input class="input" id="aturKemasan" type="number" min="0" step="50"><small style="color:var(--muted);margin-top:6px;display:block">Dipakai di Rekap Laba Mingguan (contoh Excel: Rp 350 per pcs).</small></label>
           </div>
           <div class="save-bar"><button class="btn btn-dark" id="simpanAturan">Simpan Aturan</button></div>
         </div>
@@ -212,6 +213,12 @@
         <div class="panel">
           <div class="panel-head"><div><h3>Ringkasan Penjualan</h3><p>Angka penting sesuai periode di atas.</p></div></div>
           <div class="stat-grid" id="lapStats"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h3>Rekap Laba Mingguan — HPP penuh</h3><p>Rumus sama dengan file Excel <i>Rekap_Laba_Mingguan</i>: bahan baku (dari resep) + kemasan per pcs + alokasi biaya operasional proporsional terhadap bahan baku. Dihitung dari transaksi pada periode filter di atas.</p></div>
+            <span class="chip" id="rekapOp">Biaya op/minggu: Rp 0</span></div>
+          <div class="stat-grid" id="rekapStats"></div>
+          <div class="table-scroll"><table class="menu-table"><thead><tr><th>Produk</th><th>Terjual</th><th>Harga Jual</th><th>Bahan Baku</th><th>Alokasi Op</th><th>Kemasan</th><th>Total Biaya</th><th>HPP/unit</th><th>Laba/unit</th><th>Omzet</th><th>Laba Mingguan</th></tr></thead><tbody id="rekapBody"></tbody></table></div>
         </div>
         <div class="dua-kolom">
           <div class="panel">
@@ -245,6 +252,7 @@
             <button class="btn btn-ghost" data-export="resep">⬇ Rincian Resep</button>
             <button class="btn btn-ghost" data-export="biaya">⬇ Biaya &amp; Karyawan</button>
             <button class="btn btn-ghost" data-export="target">⬇ Target &amp; Laba</button>
+            <button class="btn btn-ghost" data-export="rekap">⬇ Rekap Laba Mingguan (Excel)</button>
           </div>
           <div class="gdrive-box">
             <b>Kirim otomatis ke Google Drive</b>

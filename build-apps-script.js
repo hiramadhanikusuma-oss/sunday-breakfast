@@ -457,7 +457,8 @@ function simpan_(b) {
   if (b.settings && typeof b.settings === 'object') {
     var boleh = ['nama_toko', 'tagline', 'alamat', 'maps_url', 'instagram', 'wa', 'logo',
       'warna_utama', 'warna_aksen', 'kertas_nota', 'hari_buka', 'printer', 'ongkos_kurir',
-      'biaya_bulanan', 'karyawan', 'target_laba', 'target_biaya', 'target_hpp', 'susut', 'pajak'];
+      'biaya_bulanan', 'karyawan', 'target_laba', 'target_biaya', 'target_hpp', 'susut', 'pajak',
+      'kemasan_per_unit'];
     boleh.forEach(function (k) {
       if (b.settings[k] !== undefined) d.settings[k] = b.settings[k];
     });
@@ -550,6 +551,63 @@ function eksporCSV_(d, jenis, dari, sampai) {
           (it.harga - (it.hpp || 0)) * it.qty, t.total, t.bayar, t.kembalian]);
       });
     });
+  } else if (jenis === 'rekap') {
+    /* Rumus sama dengan file Excel Rekap_Laba_Mingguan:
+       HPP/unit = (bahan baku + alokasi operasional proporsional + kemasan) / jumlah terjual */
+    var s2 = d.settings || {};
+    var kemasan = Number(s2.kemasan_per_unit !== undefined ? s2.kemasan_per_unit : 350);
+    var bulanan2 = (s2.biaya_bulanan || []).reduce(function (a, x) {
+      return a + (Number(x.jumlah) || 0) / (x.periode === 'tahunan' ? 12 : 1);
+    }, 0);
+    var gaji2 = (s2.karyawan || []).reduce(function (a, x) { return a + (Number(x.gaji) || 0); }, 0);
+    var opMingguan = (bulanan2 + gaji2) / 4;
+    var perMenu = {};
+    (d.transaksi || []).forEach(function (t) {
+      if (t.refunded) return;
+      var tgl = new Date(t.waktu);
+      if (dari && tgl < new Date(dari)) return;
+      if (sampai && tgl > new Date(sampai + 'T23:59:59')) return;
+      (t.items || []).forEach(function (it) {
+        var m = (d.menu || []).find(function (x) { return x.id === it.menu_id; });
+        var key = it.menu_id || ('n:' + it.nama);
+        var e = perMenu[key] || (perMenu[key] = {
+          nama: it.nama, harga: Number(it.harga) || (m ? Number(m.harga) : 0), qty: 0, bahan: 0
+        });
+        var qty = Number(it.qty) || 0;
+        var hppBahan = (it.hpp !== undefined && it.hpp !== null) ? Number(it.hpp) : hppOf_(m || {});
+        e.qty += qty;
+        e.bahan += hppBahan * qty;
+      });
+    });
+    var totalBahan = Object.keys(perMenu).reduce(function (a, k) { return a + perMenu[k].bahan; }, 0);
+    rows = [['Produk', 'Jumlah Terjual', 'Satuan', 'Harga Jual/unit', 'Bahan Baku', 'Alokasi Operasional',
+      'Kemasan', 'Total Biaya', 'HPP/unit', 'Laba/unit', 'Omzet', 'Laba Mingguan']];
+    var tot = { qty: 0, bahan: 0, alokasi: 0, kem: 0, biaya: 0, omzet: 0, laba: 0 };
+    Object.keys(perMenu).forEach(function (k) {
+      var e = perMenu[k];
+      var alokasi = totalBahan > 0 ? e.bahan / totalBahan * opMingguan : 0;
+      var kem = e.qty * kemasan;
+      var biaya = e.bahan + alokasi + kem;
+      var hppUnit = e.qty > 0 ? biaya / e.qty : 0;
+      var omzet = e.qty * e.harga;
+      var laba = omzet - biaya;
+      rows.push([e.nama, e.qty, 'pcs', e.harga, Math.round(e.bahan), Math.round(alokasi),
+        Math.round(kem), Math.round(biaya), Math.round(hppUnit), Math.round(e.harga - hppUnit),
+        Math.round(omzet), Math.round(laba)]);
+      tot.qty += e.qty; tot.bahan += e.bahan; tot.alokasi += alokasi; tot.kem += kem;
+      tot.biaya += biaya; tot.omzet += omzet; tot.laba += laba;
+    });
+    rows.push(['TOTAL', tot.qty, '', '', Math.round(tot.bahan), Math.round(tot.alokasi),
+      Math.round(tot.kem), Math.round(tot.biaya), '', '', Math.round(tot.omzet), Math.round(tot.laba)]);
+    rows.push([]);
+    rows.push(['RINGKASAN', 'Nilai (Rp)']);
+    rows.push(['Total omzet', Math.round(tot.omzet)]);
+    rows.push(['Total bahan baku', Math.round(tot.bahan)]);
+    rows.push(['Total biaya operasional/minggu', Math.round(opMingguan)]);
+    rows.push(['Total kemasan', Math.round(tot.kem)]);
+    rows.push(['Total biaya', Math.round(tot.biaya)]);
+    rows.push(['Estimasi laba bersih', Math.round(tot.laba)]);
+    rows.push(['Kemasan per pcs', kemasan]);
   } else if (jenis === 'ringkasan') {
     rows = [['Menu', 'Kategori', 'Terjual', 'Omzet', 'HPPtotal', 'Laba Kotor', 'Margin %', 'Stok']];
     (d.menu || []).forEach(function (m) {

@@ -620,15 +620,19 @@ function renderHpp() {
   $('#aturSusut').value = s.susut ?? 5;
   $('#aturPajak').value = s.pajak ?? 0.5;
   $('#aturHari').value = s.hari_buka ?? 30;
+  if ($('#aturKemasan')) $('#aturKemasan').value = s.kemasan_per_unit ?? 350;
+  const rasio = rasioOp();
+  const kemasan = kemasanPerUnit();
   let totalMargin = 0;
   $('#hppBody').innerHTML = (DB.menu||[]).map(m => {
     const hpp = hppOf(m);
+    const hppPenuh = hpp * (1 + rasio) + kemasan; // rumus Excel: bahan + alokasi op + kemasan
     const laba = Number(m.harga) - hpp;
     const margin = m.harga ? Math.round(laba / m.harga * 100) : 0;
     totalMargin += margin;
-    const saran = Math.ceil(hpp / Math.max(1, (s.target_hpp||60)/100) / 500) * 500;
+    const saran = Math.ceil(hppPenuh / Math.max(1, (s.target_hpp||60)/100) / 500) * 500;
     return '<tr><td><b>'+esc(m.nama)+'</b><br><small style="color:var(--muted)">'+(m.resep||[]).length+' bahan</small></td>' +
-      '<td>'+rp(m.harga)+'</td><td><b>'+rp(hpp)+'</b></td>' +
+      '<td>'+rp(m.harga)+'</td><td><b>'+rp(hpp)+'</b></td><td><b style="color:#8a6d00">'+rp(Math.round(hppPenuh))+'</b></td>' +
       '<td><b style="color:'+(laba>=0?'#2E8B23':'#C62828')+'">'+rp(laba)+'</b></td>' +
       '<td>'+margin+'%</td><td><b>'+rp(saran)+'</b></td>' +
       '<td><button class="btn btn-ghost btn-sm" data-resep="'+esc(m.id)+'">Atur Resep</button> ' +
@@ -710,7 +714,8 @@ $('#simpanAturan').onclick = async () => {
     target_hpp:Number($('#aturTarget').value)||60,
     susut:Number($('#aturSusut').value)||0,
     pajak:Number($('#aturPajak').value)||0,
-    hari_buka:Math.max(1,Number($('#aturHari').value)||30)
+    hari_buka:Math.max(1,Number($('#aturHari').value)||30),
+    kemasan_per_unit:Math.max(0,Number(($('#aturKemasan')||{}).value)||350)
   };
   try { await post('/api/admin/save', { settings:s }); Object.assign(DB.settings,s); toast('✓ Aturan tersimpan'); renderAll(); }
   catch(e){ toast(e.message); }
@@ -1224,6 +1229,76 @@ $('#refreshPesanan').onclick = async () => { await cekPesananBaru(true); toast('
 $('#pesananCari').oninput = debounce(renderPesanan, 150);
 $('#pesananFilter').onchange = renderPesanan;
 
+/* ---------- REKAP LABA MINGGUAN (rumus sama dengan file Excel Rekap_Laba_Mingguan) ---------- */
+function kemasanPerUnit() { return Math.max(0, Number((DB.settings||{}).kemasan_per_unit ?? 350)); }
+function opMingguan() { return totalBiayaBulanan() / 4; } /* Excel: biaya bulanan dibagi 4 */
+function rasioOp() {
+  const t = transaksiAktif().filter(x => Date.now() - new Date(x.waktu).getTime() <= 7*24*3600*1000);
+  const bahan = t.reduce((a,x) => a + Number(x.hpp||0), 0);
+  return bahan > 0 ? opMingguan() / bahan : 0;
+}
+function rekapHitung(t) {
+  const kemasan = kemasanPerUnit();
+  const op = opMingguan();
+  const perMenu = {};
+  for (const tr of t) {
+    if (tr.refunded) continue;
+    for (const it of tr.items || []) {
+      const m = (DB.menu||[]).find(x => x.id === it.menu_id);
+      const key = it.menu_id || ('n:' + it.nama);
+      const e = perMenu[key] || (perMenu[key] = {
+        nama: it.nama, harga: Number(it.harga) || (m ? Number(m.harga) : 0), qty: 0, bahan: 0
+      });
+      const qty = Number(it.qty) || 0;
+      const hppBahan = it.hpp !== undefined && it.hpp !== null ? Number(it.hpp) : (m ? hppOf(m) : 0);
+      e.qty += qty;
+      e.bahan += hppBahan * qty;
+    }
+  }
+  const totalBahan = Object.values(perMenu).reduce((a,e) => a + e.bahan, 0);
+  const rows = Object.values(perMenu).map(e => {
+    const alokasi = totalBahan > 0 ? e.bahan / totalBahan * op : 0; // proporsional thd bahan baku
+    const kem = e.qty * kemasan;                                     // kemasan = terjual x Rp per pcs
+    const totalBiaya = e.bahan + alokasi + kem;
+    const hppUnit = e.qty > 0 ? totalBiaya / e.qty : 0;
+    const omzet = e.qty * e.harga;
+    return Object.assign(e, { alokasi, kem, totalBiaya, hppUnit, labaUnit: e.harga - hppUnit, omzet, laba: omzet - totalBiaya });
+  });
+  rows.sort((a,b) => b.omzet - a.omzet);
+  const tot = {
+    qty: rows.reduce((a,r)=>a+r.qty,0), bahan: rows.reduce((a,r)=>a+r.bahan,0),
+    alokasi: rows.reduce((a,r)=>a+r.alokasi,0), kem: rows.reduce((a,r)=>a+r.kem,0),
+    totalBiaya: rows.reduce((a,r)=>a+r.totalBiaya,0), omzet: rows.reduce((a,r)=>a+r.omzet,0),
+    laba: rows.reduce((a,r)=>a+r.laba,0)
+  };
+  return { rows, tot, op, kemasan };
+}
+function renderRekap(t) {
+  const r = rekapHitung(t);
+  const opEl = $('#rekapOp'); if (opEl) opEl.textContent = 'Biaya op/minggu: ' + rp(Math.round(r.op)) + ' · Kemasan/pcs: ' + rp(r.kemasan);
+  const stats = $('#rekapStats');
+  if (stats) stats.innerHTML =
+    '<div class="stat-box"><b>'+rp(Math.round(r.tot.omzet))+'</b><span>Total omzet</span></div>' +
+    '<div class="stat-box"><b>'+rp(Math.round(r.tot.bahan))+'</b><span>Bahan baku</span></div>' +
+    '<div class="stat-box"><b>'+rp(Math.round(r.tot.alokasi))+'</b><span>Alokasi op</span></div>' +
+    '<div class="stat-box"><b>'+rp(Math.round(r.tot.kem))+'</b><span>Kemasan</span></div>' +
+    '<div class="stat-box"><b>'+rp(Math.round(r.tot.totalBiaya))+'</b><span>Total biaya</span></div>' +
+    '<div class="stat-box"><b style="color:'+(r.tot.laba>=0?'#2E8B23':'#C62828')+'">'+rp(Math.round(r.tot.laba))+'</b><span>Estimasi laba bersih</span></div>';
+  const body = $('#rekapBody');
+  if (!body) return;
+  const baris = r.rows.map(x =>
+    '<tr><td><b>'+esc(x.nama)+'</b></td><td>'+x.qty+'</td><td>'+rp(x.harga)+'</td><td>'+rp(Math.round(x.bahan))+'</td>' +
+    '<td>'+rp(Math.round(x.alokasi))+'</td><td>'+rp(Math.round(x.kem))+'</td><td><b>'+rp(Math.round(x.totalBiaya))+'</b></td>' +
+    '<td><b>'+rp(Math.round(x.hppUnit))+'</b></td><td style="color:'+(x.labaUnit>=0?'#2E8B23':'#C62828')+'">'+rp(Math.round(x.labaUnit))+'</td>' +
+    '<td>'+rp(Math.round(x.omzet))+'</td><td><b style="color:'+(x.laba>=0?'#2E8B23':'#C62828')+'">'+rp(Math.round(x.laba))+'</b></td></tr>'
+  ).join('');
+  body.innerHTML = (baris ? baris +
+    '<tr style="font-weight:800;background:var(--paper)"><td>TOTAL</td><td>'+r.tot.qty+'</td><td></td>' +
+    '<td>'+rp(Math.round(r.tot.bahan))+'</td><td>'+rp(Math.round(r.tot.alokasi))+'</td><td>'+rp(Math.round(r.tot.kem))+'</td>' +
+    '<td>'+rp(Math.round(r.tot.totalBiaya))+'</td><td></td><td></td><td>'+rp(Math.round(r.tot.omzet))+'</td>' +
+    '<td>'+rp(Math.round(r.tot.laba))+'</td></tr>'
+    : '<tr><td colspan="11" style="text-align:center;padding:24px;color:var(--muted)">Belum ada transaksi pada periode ini</td></tr>');
+}
 function renderLaporan() {
   const t = trxDipilih();
   const omzet = t.reduce((a,x)=>a+Number(x.total),0);
@@ -1235,7 +1310,7 @@ function renderLaporan() {
     '<div class="stat-box"><b style="color:'+(laba>=0?'#2E8B23':'#C62828')+'">'+rp(laba)+'</b><span>Laba Kotor</span></div>' +
     '<div class="stat-box"><b>'+rp(t.length?omzet/t.length:0)+'</b><span>Rata-rata / transaksi</span></div>';
   $('#lapJumlah').textContent = t.length+' transaksi';
-  renderSalesItem(t); renderSalesPayment(t); renderGrafik();
+  renderSalesItem(t); renderSalesPayment(t); renderGrafik(); renderRekap(t);
   $('#lapBody').innerHTML = t.map(x =>
     '<tr><td><b>'+esc(x.no_nota)+'</b></td><td>'+new Date(x.waktu).toLocaleString('id-ID')+'</td>' +
     '<td>'+esc(x.metode)+'</td><td>'+x.items.reduce((a,i)=>a+i.qty,0)+' item</td>' +
