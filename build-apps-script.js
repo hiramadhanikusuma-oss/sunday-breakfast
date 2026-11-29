@@ -165,6 +165,8 @@ function csv_(rows) {
   }).join('\\r\\n');
 }
 function hppOf_(m) {
+  /* Kalau ada HPP bahan baku per porsi dari Rekap Laba Mingguan (Excel), itu yang dipakai. */
+  if (m && m.hpp_bahan !== undefined && m.hpp_bahan !== null && Number(m.hpp_bahan) > 0) return Number(m.hpp_bahan);
   var resep = Array.isArray(m.resep) ? m.resep : [];
   if (resep.length) return resep.reduce(function (a, r) {
     return a + (Number(r.qty) || 0) * (Number(r.harga) || 0);

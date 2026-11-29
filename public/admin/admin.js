@@ -190,6 +190,7 @@ function renderAll() {
   if (badge) { badge.textContent = n; badge.hidden = n < 1; }
 }
 function hppOf(m) {
+  if (m && m.hpp_bahan !== undefined && m.hpp_bahan !== null && Number(m.hpp_bahan) > 0) return Number(m.hpp_bahan);
   const resep = Array.isArray(m.resep) ? m.resep : [];
   if (resep.length) return resep.reduce((a, r) => a + (Number(r.qty) || 0) * (Number(r.harga) || 0), 0);
   return Number(m.hpp) || 0;
@@ -668,6 +669,7 @@ function editorResep(id) {
     const total = totalHpp();
     const saran = saranMenu(total);
     bg.innerHTML = '<div class="modal-box resep-modal"><h3>Resep — '+esc(m.nama)+'</h3>' +
+      '<label class="field" style="margin:0 0 12px"><span>HPP bahan baku per porsi (dari Rekap Laba Mingguan — kalau diisi, nilai ini yang dipakai; resep di bawah hanya rincian)</span><input class="input" id="rHppBahan" type="number" min="0" step="1" value="'+(m.hpp_bahan||'')+'" placeholder="cth: 459500 / 170 = 2703"></label>' +
       '<p class="resep-note" style="margin:6px 0 12px">Contoh: beli <b>1 kg daging Rp 120.000</b> → isi kemasan <b>1000</b> gram, harga kemasan <b>120000</b> → harga per gram otomatis <b>Rp 120</b>. Lalu isi <b>pakai per porsi</b> mis. <b>30 gram</b> → subtotal Rp 3.600.</p>' +
       '<div class="table-scroll resep-scroll"><table class="menu-table resep-table"><thead><tr><th>Bahan</th><th>Pakai/ porsi</th><th>Satuan</th><th>Isi 1 kemasan</th><th>Harga 1 kemasan</th><th>Hrg/satuan</th><th>Subtotal</th><th></th></tr></thead><tbody>' +
       resep.map((r,i) => '<tr>' +
@@ -697,13 +699,16 @@ function editorResep(id) {
       draw();
     });
     $$('[data-rd]').forEach(b => b.onclick = () => { resep.splice(+b.dataset.rd,1); draw(); });
+    const rHB = $('#rHppBahan');
+    if (rHB) rHB.onchange = () => { m.hpp_bahan = Number(rHB.value) || 0; draw(); };
     $('#rTambah').onclick = () => { resep.push({ nama:'', qty:1, satuan:'gram', harga:0, isi_kemasan:'', harga_kemasan:'' }); draw(); };
     $('#rBatal').onclick = () => bg.remove();
     $('#rSaran').onclick = () => { m.harga = saranMenu(totalHpp()); toast('Harga jual diubah ke '+rp(m.harga)+' — klik Simpan Resep untuk menyimpan'); draw(); };
     $('#rOk').onclick = async () => {
       resep.forEach(r => { r.nama = String(r.nama||'').trim() || 'Bahan'; });
       m.resep = resep;
-      m.hpp = totalHpp();
+      m.hpp_bahan = rHB ? (Number(rHB.value) || 0) : (m.hpp_bahan || 0);
+      m.hpp = m.hpp_bahan > 0 ? m.hpp_bahan : totalHpp();
       try { await post('/api/admin/save', { menu:DB.menu }); bg.remove(); renderAll(); toast('✓ Resep & HPP tersimpan (HPP '+rp(m.hpp)+', harga '+rp(m.harga)+')'); }
       catch(e) { toast(e.message); }
     };
