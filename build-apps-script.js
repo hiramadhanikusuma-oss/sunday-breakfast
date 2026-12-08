@@ -21,6 +21,12 @@ let html = index
   .replace(/<script src="\/admin\/admin\.js"><\/script>/g, '')
   .replace(/href="\/assets\//g, 'href="' + PUBLIC_BASE + '/assets/')
   .replace(/src="\/assets\//g, 'src="' + PUBLIC_BASE + '/assets/')
+  /* Link ke website pelanggan harus absolut — kalau relatif ("/"), di dalam APK
+     link ini mengarah ke script.google.com (bukan website pelanggan) dan gagal. */
+  .replace('href="/"', 'href="' + PUBLIC_BASE + '/"')
+  .replace('href="/?brand=1"', 'href="' + PUBLIC_BASE + '/?brand=1"')
+  .replace('href="/PANDUAN_GDRIVE.txt"', 'href="' + PUBLIC_BASE + '/PANDUAN_GDRIVE.txt"')
+  .replace('href="/api/db"', 'href="?r=/api/public"')
   .replace('</body>', () =>
     '<script>window.CONFIG = { appsScript:true, publicBase:' + JSON.stringify(PUBLIC_BASE) + ',' +
     ' apiBase:"__SCRIPT_URL__", driveUrl:"__SCRIPT_URL__" };</script>\n' +
