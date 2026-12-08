@@ -631,11 +631,26 @@ function eksporCSV_(d, jenis, dari, sampai) {
         omzet ? Math.round(laba / omzet * 100) : 0, m.stok === undefined ? '' : m.stok]);
     });
   } else if (jenis === 'menu') {
-    rows = [['Nama', 'Kategori', 'Harga Jual', 'HPP', 'Laba', 'Margin %', 'Status', 'Stok', 'Foto']];
+    /* HPP Penuh = HPP bahan + alokasi op (rasio dr penjualan 7 hari) + kemasan/pcs — sama dgn panel HPP & Excel */
+    var s3 = d.settings || {};
+    var kemasan3 = Number(s3.kemasan_per_unit !== undefined ? s3.kemasan_per_unit : 350);
+    var bulanan3 = (s3.biaya_bulanan || []).reduce(function (a, x) { return a + (Number(x.jumlah) || 0) / (x.periode === 'tahunan' ? 12 : 1); }, 0);
+    var gaji3 = (s3.karyawan || []).reduce(function (a, x) { return a + (Number(x.gaji) || 0); }, 0);
+    var op3 = (bulanan3 + gaji3) / 4;
+    var bahan7 = 0;
+    (d.transaksi || []).forEach(function (t) {
+      if (t.refunded) return;
+      if (Date.now() - new Date(t.waktu).getTime() > 7 * 24 * 3600 * 1000) return;
+      bahan7 += Number(t.hpp || 0);
+    });
+    var rasio3 = bahan7 > 0 ? op3 / bahan7 : 0;
+    rows = [['Nama', 'Kategori', 'Harga Jual', 'HPP Bahan', 'HPP Penuh', 'Laba/Unit', 'Margin %', 'Status', 'Stok', 'Foto']];
     (d.menu || []).forEach(function (m) {
       var hpp = hppOf_(m);
-      rows.push([m.nama, m.kategori, m.harga, hpp, Number(m.harga) - hpp,
-        m.harga ? Math.round((Number(m.harga) - hpp) / Number(m.harga) * 100) : 0,
+      var hppP = Math.round(hpp * (1 + rasio3) + kemasan3);
+      var labaU = Math.round(Number(m.harga) - hppP);
+      rows.push([m.nama, m.kategori, m.harga, hpp, hppP, labaU,
+        m.harga ? Math.round(labaU / Number(m.harga) * 100) : 0,
         m.habis ? 'Habis' : 'Tersedia', m.stok === undefined ? '' : m.stok, m.foto || '']);
     });
   } else if (jenis === 'resep') {

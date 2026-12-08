@@ -633,12 +633,13 @@ function renderHpp() {
   $('#hppBody').innerHTML = (DB.menu||[]).map(m => {
     const hpp = hppOf(m);
     const hppPenuh = hpp * (1 + rasio) + kemasan; // rumus Excel: bahan + alokasi op + kemasan
-    const laba = Number(m.harga) - hpp;
-    const margin = m.harga ? Math.round(laba / m.harga * 100) : 0;
+    const hppUnit = Math.round(hppPenuh);
+    const laba = Math.round(Number(m.harga) - hppUnit); // Excel: Laba per unit = harga jual − HPP per unit (penuh)
+    const margin = m.harga ? Math.round(laba / Number(m.harga) * 100) : 0;
     totalMargin += margin;
     const saran = Math.ceil(hppPenuh / Math.max(1, (s.target_hpp||60)/100) / 500) * 500;
     return '<tr><td><b>'+esc(m.nama)+'</b><br><small style="color:var(--muted)">'+(m.resep||[]).length+' bahan</small></td>' +
-      '<td>'+rp(m.harga)+'</td><td><b>'+rp(hpp)+'</b></td><td><b style="color:#8a6d00">'+rp(Math.round(hppPenuh))+'</b></td>' +
+      '<td>'+rp(m.harga)+'</td><td><b>'+rp(hpp)+'</b></td><td><b style="color:#8a6d00">'+rp(hppUnit)+'</b></td>' +
       '<td><b style="color:'+(laba>=0?'#2E8B23':'#C62828')+'">'+rp(laba)+'</b></td>' +
       '<td>'+margin+'%</td><td><b>'+rp(saran)+'</b></td>' +
       '<td><button class="btn btn-ghost btn-sm" data-resep="'+esc(m.id)+'">Atur Resep</button> ' +
@@ -671,6 +672,8 @@ function editorResep(id) {
   function draw() {
     const total = totalHpp();
     const saran = saranMenu(total);
+    const hppP = Math.round(total * (1 + rasioOp()) + kemasanPerUnit());
+    const labaU = Math.round(Number(m.harga) - hppP);
     bg.innerHTML = '<div class="modal-box resep-modal"><h3>Resep — '+esc(m.nama)+'</h3>' +
       '<label class="field" style="margin:0 0 12px"><span>HPP bahan baku per porsi (dari Rekap Laba Mingguan — kalau diisi, nilai ini yang dipakai; resep di bawah hanya rincian)</span><input class="input" id="rHppBahan" type="number" min="0" step="1" value="'+(m.hpp_bahan||'')+'" placeholder="cth: 459500 / 170 = 2703"></label>' +
       '<p class="resep-note" style="margin:6px 0 12px">Contoh: beli <b>1 kg daging Rp 120.000</b> → isi kemasan <b>1000</b> gram, harga kemasan <b>120000</b> → harga per gram otomatis <b>Rp 120</b>. Lalu isi <b>pakai per porsi</b> mis. <b>30 gram</b> → subtotal Rp 3.600.</p>' +
@@ -688,6 +691,7 @@ function editorResep(id) {
       '<button class="btn btn-ghost btn-sm" id="rTambah" style="margin-top:12px">+ Tambah Bahan</button>' +
       '<div class="resep-total">HPP per porsi: <b>'+rp(total)+'</b></div>' +
       '<div class="resep-saran">💡 Rekomendasi harga jual: <b>'+rp(saran)+'</b> (HPP '+target+'% → margin ±'+(100-target)+'%). Harga saat ini: <b>'+rp(m.harga)+'</b></div>' +
+      '<div class="resep-saran" style="margin-top:6px">📊 HPP Penuh ± <b>'+rp(hppP)+'</b> → <b>Laba/unit: <span style="color:'+(labaU>=0?'#2E8B23':'#C62828')+'">'+rp(labaU)+'</span></b> (harga jual '+rp(m.harga)+' − HPP penuh, sama seperti Excel)</div>' +
       '<div class="modal-foot"><button class="btn btn-ghost" id="rBatal">Batal</button>' +
       '<button class="btn btn-ghost" id="rSaran">Pakai Harga Saran</button>' +
       '<button class="btn btn-dark" id="rOk">Simpan Resep</button></div></div>';
