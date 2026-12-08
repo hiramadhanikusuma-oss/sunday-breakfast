@@ -492,7 +492,7 @@ function bukaMixKasir(mixItem) {
   function draw() {
     const total = Object.values(dipilih).reduce((a,b) => a+b, 0);
     modal.innerHTML = '<div class="modal-box mix-box"><h3>🧊 Pilih 6 Rasa Lumpia</h3>' +
-      '<p style="color:var(--muted);font-size:.78rem;margin:6px 0 16px">Pilih <b>'+total+'/6</b> — <b>1 pcs per rasa</b>. Rasa yang stoknya habis tidak bisa dipilih.</p>' +
+      '<p style="color:var(--muted);font-size:.78rem;margin:6px 0 16px">Pilih <b>'+total+'/6</b> — campur boleh, <b>rasa sama juga boleh</b> (maks. sesuai stok). Rasa yang stoknya habis tidak bisa dipilih.</p>' +
       '<div class="mix-grid">' + rasaList.map(r => {
         const q = dipilih[r.id] || 0;
         const habis = stokHabis(r);
@@ -501,7 +501,8 @@ function bukaMixKasir(mixItem) {
           '<b>' + esc(r.nama) + '</b>' +
           '<small style="display:block;color:'+(habis?'#C62828':'var(--muted)')+'">' + (habis ? 'HABIS' : 'Sisa '+(r.stok ?? '∞')) + '</small>' +
           '<div class="mix-qty">' + (q
-            ? '<button class="mq" data-id="'+esc(r.id)+'" data-a="min">−</button><span>1</span>'
+            ? '<button class="mq" data-id="'+esc(r.id)+'" data-a="min">−</button><span>'+q+'</span>' +
+              '<button class="mq plus" data-id="'+esc(r.id)+'" data-a="plus" '+(total>=6?'disabled':'')+'>＋</button>'
             : (habis ? '' : '<button class="mq plus" data-id="'+esc(r.id)+'" data-a="plus" '+(total>=6?'disabled':'')+'>＋</button>')) + '</div></div>';
       }).join('') + '</div>' +
       '<div class="modal-foot"><button class="btn btn-ghost" id="mixBatal">Batal</button>' +
@@ -514,15 +515,17 @@ function bukaMixKasir(mixItem) {
         const r = rasaList.find(x => x.id === id);
         if (!r) return;
         if (stokHabis(r)) return toast('Stok ' + r.nama + ' sudah habis');
-        if (dipilih[id]) return toast('1 rasa 1 pcs ya — pilih rasa lain');
-        dipilih[id] = 1;
-      } else if (dipilih[id]) { delete dipilih[id]; }
+        if (r.stok !== null && r.stok !== undefined && (dipilih[id] || 0) >= Number(r.stok)) {
+          return toast('Stok ' + r.nama + ' tinggal ' + r.stok);
+        }
+        dipilih[id] = (dipilih[id] || 0) + 1;
+      } else if (dipilih[id]) { dipilih[id]--; if (!dipilih[id]) delete dipilih[id]; }
       draw();
     });
     if (total === 6) $('#mixOk').onclick = () => {
-      const detail = rasaList.filter(r => dipilih[r.id]).map(r => '1× ' + r.nama).join(', ');
+      const detail = rasaList.filter(r => dipilih[r.id]).map(r => dipilih[r.id] + '× ' + r.nama).join(', ');
       const pilihan = {};
-      rasaList.forEach(r => { if (dipilih[r.id]) pilihan[r.id] = 1; });
+      rasaList.forEach(r => { if (dipilih[r.id]) pilihan[r.id] = dipilih[r.id]; });
       tambahCart(mixItem, detail, pilihan);
       modal.remove();
       toast('✔ Frozen Mix 6 pcs ditambah');

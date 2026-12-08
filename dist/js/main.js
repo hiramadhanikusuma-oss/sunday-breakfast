@@ -210,7 +210,7 @@ function bukaPilihRasa(mixItem) {
       '<div class="modal modal-mix">' +
       '<button class="modal-close" id="mixTutup">✕</button>' +
       '<h3>🧊 Pilih 6 Rasa Lumpia</h3>' +
-      '<p class="mix-sub">Pilih <b>' + total + '/6</b> — <b>1 pcs per rasa</b>. Rasa yang stoknya habis tidak bisa dipilih.</p>' +
+      '<p class="mix-sub">Pilih <b>' + total + '/6</b> — campur boleh, <b>rasa sama juga boleh</b> (maks. sesuai stok). Rasa yang stoknya habis tidak bisa dipilih.</p>' +
       '<div class="mix-grid">' +
       rasaList.map(r => {
         const q = dipilih[r.id] || 0;
@@ -220,7 +220,7 @@ function bukaPilihRasa(mixItem) {
           '<div class="mix-nama">' + r.nama + '</div>' +
           '<div class="mix-stok">' + (habis ? 'HABIS' : 'Sisa ' + r.stok + ' pcs') + '</div>' +
           '<div class="mix-qty">' + (q > 0
-            ? '<button class="mq min" data-id="' + r.id + '">−</button><b>1</b>'
+            ? '<button class="mq min" data-id="' + r.id + '">−</button><b>' + q + '</b><button class="mq plus" data-id="' + r.id + '" ' + (total >= 6 ? 'disabled' : '') + '>＋</button>'
             : (habis ? '' : '<button class="mq plus" data-id="' + r.id + '">＋</button>')) + '</div>' +
         '</div>';
       }).join('') + '</div>' +
@@ -235,9 +235,11 @@ function bukaPilihRasa(mixItem) {
           if (total >= 6) { toast('Sudah 6 pcs ya! Kurangi dulu kalau mau ganti 😄'); return; }
           const r = rasaList.find(x => x.id === id);
           if (!r || isHabis(r)) { toast('Stok ' + (r ? r.nama : '') + ' sudah habis'); return; }
-          if (dipilih[id]) { toast('1 rasa 1 pcs ya — pilih rasa lain 😄'); return; }
-          dipilih[id] = 1;
-        } else if (dipilih[id]) { delete dipilih[id]; }
+          if (r.stok !== null && r.stok !== undefined && (dipilih[id] || 0) >= Number(r.stok)) {
+            toast('Stok ' + r.nama + ' tinggal ' + r.stok); return;
+          }
+          dipilih[id] = (dipilih[id] || 0) + 1;
+        } else if (dipilih[id]) { dipilih[id]--; if (dipilih[id] <= 0) delete dipilih[id]; }
         draw();
       });
     });
@@ -247,7 +249,7 @@ function bukaPilihRasa(mixItem) {
         toast('Stok ' + mixItem.nama + ' tinggal ' + mixItem.stok);
         return;
       }
-      const detail = rasaList.filter(r => dipilih[r.id]).map(r => '1× ' + r.nama).join(', ');
+      const detail = rasaList.filter(r => dipilih[r.id]).map(r => dipilih[r.id] + '× ' + r.nama).join(', ');
       const l = lineOf(mixItem.id, detail);
       if (l) l.qty++; else lines.push({ menu_id: mixItem.id, qty: 1, mix: detail });
       renderMenu(kategoriAktif());
