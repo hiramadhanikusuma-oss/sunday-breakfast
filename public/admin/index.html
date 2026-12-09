@@ -43,6 +43,7 @@
       <button data-view="dashboard"><i>◈</i><span>Dashboard</span></button>
       <button data-view="menu"><i>▤</i><span>Menu</span></button>
       <button data-view="hpp"><i>◫</i><span>HPP</span></button>
+      <button data-view="rekap"><i>◱</i><span>Rekap HPP</span></button>
       <button data-view="simulasi"><i>◎</i><span>Simulasi Laba</span></button>
       <button data-view="laporan"><i>▥</i><span>Insight</span></button>
       <button data-view="receipt"><i>▧</i><span>History</span></button>
@@ -135,6 +136,55 @@
             <span class="chip" id="hppRata">Rata-rata margin 0%</span></div>
           <table class="menu-table"><thead><tr><th>Menu</th><th>Harga Jual</th><th>HPP Bahan / porsi</th><th>HPP Penuh*</th><th>Laba/Unit</th><th>Margin</th><th>Rekomendasi Harga</th><th>Aksi</th></tr></thead><tbody id="hppBody"></tbody></table>
         </div>
+      </section>
+
+      <!-- REKAP HPP & LABA (input ala Excel Rekap_Laba_Mingguan) -->
+      <section class="view" id="view-rekap">
+        <div class="panel">
+          <div class="panel-head"><div><h3>Ringkasan Mingguan</h3><p>Dihitung dari data input di bawah dengan presisi penuh; dibulatkan hanya saat ditampilkan (format rupiah Indonesia).</p></div>
+            <span class="chip" style="color:#2E8B23;font-weight:800">ESTIMASI LABA</span></div>
+          <div class="stat-grid" id="rkStat"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h3>Tabel Rekap HPP &amp; Laba per Produk</h3><p>Kolom terhitung otomatis: Alokasi Op, Kemasan, Total Biaya, HPP/unit, Laba/unit, Omzet, Laba Mingguan.</p></div></div>
+          <div class="table-scroll"><table class="menu-table"><thead><tr><th>Produk</th><th>Terjual</th><th>Satuan</th><th>Harga/unit</th><th>Bahan Baku</th><th>Alokasi Op</th><th>Kemasan</th><th>Total Biaya</th><th>HPP/unit</th><th>Laba/unit</th><th>Omzet</th><th>Laba Mingguan</th></tr></thead><tbody id="rkHasil"></tbody></table></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h3>Input Data Mingguan</h3><p>Ubah angka sesuai rekap mingguanmu. Perubahan tersimpan otomatis ke Sheet (tidak hilang saat aplikasi dibuka ulang).</p></div>
+            <button class="btn btn-dark btn-sm" id="rkSimpan">Simpan Rekap</button></div>
+          <label class="field" style="max-width:280px"><span>Kemasan per unit jual (Rp)</span><input class="input" id="rkKemasan" type="number" min="0" step="50"></label>
+          <div class="table-scroll"><table class="menu-table"><thead><tr><th>Produk</th><th>Terjual/minggu</th><th>Satuan</th><th>Harga/unit</th><th>Bahan baku/minggu</th><th></th></tr></thead><tbody id="rkInput"></tbody></table></div>
+          <div class="save-bar"><button class="btn btn-ghost" id="rkTambah">+ Tambah Produk</button></div>
+        </div>
+        <div class="dua-kolom">
+          <div class="panel">
+            <div class="panel-head"><div><h3>Rincian Biaya Operasional Mingguan</h3><p>Biaya bulanan dikonversi ke mingguan dengan dibagi 4.</p></div>
+              <span class="chip" id="rkOpTotal">Rp 0 / minggu</span></div>
+            <div class="table-scroll"><table class="menu-table"><thead><tr><th>Nama Biaya</th><th>Jumlah / minggu</th><th></th></tr></thead><tbody id="rkOpInput"></tbody></table></div>
+            <div class="save-bar"><button class="btn btn-ghost" id="rkTambahOp">+ Tambah Biaya</button></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div><h3>Catatan Penting</h3></div></div>
+            <ul style="margin:0;padding-left:18px;font-size:.8rem;color:var(--muted);line-height:1.75">
+              <li>Angka ini <b>estimasi awal</b> — biaya saus sachet belum dimasukkan karena harga sachet belum tersedia.</li>
+              <li>Beberapa rincian bahan baku masih berupa estimasi dan perlu diverifikasi.</li>
+              <li>Cheese Ball menghasilkan 345 pcs; rekap penjualan memakai 43 porsi × 8 pcs, sehingga 1 pcs belum dihitung sebagai porsi terjual.</li>
+              <li>Tampilkan label <b>“Estimasi laba”</b> — jangan disebut laba final sebelum semua biaya bahan &amp; saus diverifikasi.</li>
+            </ul>
+          </div>
+        </div>
+        <details class="panel">
+          <summary style="cursor:pointer;font-weight:700">Asumsi perhitungan (buka / tutup)</summary>
+          <ol style="margin:10px 0 0;padding-left:20px;font-size:.8rem;color:var(--muted);line-height:1.85">
+            <li>HPP per unit = (biaya bahan baku produk + alokasi biaya operasional produk + biaya kemasan produk) ÷ jumlah unit jual.</li>
+            <li>Total biaya operasional mingguan dialokasikan ke setiap produk secara proporsional terhadap biaya bahan bakunya.</li>
+            <li>Biaya kemasan = Rp350 per unit jual (bisa diubah di atas). Cheese Ball: 1 unit = 1 porsi isi 8 pcs. Batagor: 1 unit = 1 porsi.</li>
+            <li>Laba per unit = harga jual − HPP per unit.</li>
+            <li>Laba mingguan = omzet mingguan − bahan baku − alokasi operasional − kemasan.</li>
+            <li>Angka perhitungan disimpan presisi penuh; dibulatkan hanya saat menampilkan rupiah. Total laba dihitung dari angka sebelum pembulatan agar tidak selisih karena pembulatan baris.</li>
+            <li>Biaya bulanan dikonversi menjadi mingguan dengan dibagi 4.</li>
+          </ol>
+        </details>
       </section>
 
       <!-- SIMULASI LABA -->

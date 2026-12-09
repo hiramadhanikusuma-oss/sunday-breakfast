@@ -54,6 +54,7 @@ async function load() {
   if (s.logo) document.querySelectorAll('img.brand-logo, .footer-brand img').forEach(i => i.src = s.logo);
   renderKategori();
   renderMenu('');
+  setDefaultOngkir();
   renderBar();
   setupReveal();
   _menuSig = menuSig();
@@ -270,7 +271,27 @@ function lineItems() {
 }
 function totalQty() { return lines.reduce((a, l) => a + l.qty, 0); }
 function totalRp() { return lineItems().reduce((a, c) => a + c.harga * c.qty, 0); }
-function ongkosKurir() { return Math.max(0, Number((DATA && DATA.settings && DATA.settings.ongkos_kurir) || 0)); }
+function ongkosKurir() {
+  /* Ongkos kurir pilih manual: Mataram Rp10.000 / Lombok Barat Rp15.000 / isi sendiri.
+     Default mengikuti pengaturan ongkos_kurir di admin. */
+  const pilih = document.getElementById('opOngkirPilih');
+  if (pilih && pilih.value === 'manual') {
+    return Math.max(0, Number((document.getElementById('opOngkirManual') || {}).value) || 0);
+  }
+  if (pilih && pilih.value) return Number(pilih.value) || 0;
+  return Math.max(0, Number((DATA && DATA.settings && DATA.settings.ongkos_kurir) || 0));
+}
+function setDefaultOngkir() {
+  const pilih = document.getElementById('opOngkirPilih');
+  if (!pilih) return;
+  const s = Math.max(0, Number((DATA && DATA.settings && DATA.settings.ongkos_kurir) || 0));
+  if (s === 10000) pilih.value = '10000';
+  else if (s === 15000) pilih.value = '15000';
+  else if (s > 0) { pilih.value = 'manual'; const m = document.getElementById('opOngkirManual'); if (m) m.value = s; }
+  const wrap = document.getElementById('opOngkirManualWrap');
+  if (wrap) wrap.style.display = pilih.value === 'manual' ? 'block' : 'none';
+  renderBar();
+}
 function metodeKirim() {
   const r = document.querySelector('input[name=kirim]:checked');
   return r && r.value === 'kurir' ? 'kurir' : 'ambil';
@@ -457,7 +478,16 @@ function updateFormPengiriman() {
   bersihError();
 }
 Array.from(document.querySelectorAll('input[name=kirim]')).forEach(r => r.onchange = updateFormPengiriman);
+const opOngkirPilih = document.getElementById('opOngkirPilih');
+if (opOngkirPilih) opOngkirPilih.onchange = () => {
+  const wrap = document.getElementById('opOngkirManualWrap');
+  if (wrap) wrap.style.display = opOngkirPilih.value === 'manual' ? 'block' : 'none';
+  if (opOngkirPilih.value !== 'manual') renderBar();
+};
+const opOngkirManual = document.getElementById('opOngkirManual');
+if (opOngkirManual) opOngkirManual.oninput = renderBar;
 updateFormPengiriman();
+setDefaultOngkir();
 window.addEventListener('scroll', () => {
   document.getElementById('siteHeader').classList.toggle('scrolled', window.scrollY > 20);
 });

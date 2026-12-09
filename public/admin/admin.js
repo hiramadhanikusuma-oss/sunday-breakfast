@@ -173,7 +173,7 @@ function viewAktif() {
 function renderView(id) {
   const map = {
     'view-dashboard': renderDashboard, 'view-menu': renderMenu, 'view-kasir': renderKasir,
-    'view-hpp': renderHpp, 'view-biaya': renderBiaya, 'view-karyawan': renderKaryawan,
+    'view-hpp': renderHpp, 'view-rekap': renderRekapHpp, 'view-biaya': renderBiaya, 'view-karyawan': renderKaryawan,
     'view-target': renderTarget, 'view-laporan': renderLaporan, 'view-receipt': renderReceipt,
     'view-pesanan': renderPesanan, 'view-toko': renderToko, 'view-printer': renderPrinter,
     'view-drive': renderDrive, 'view-pin': renderPin
@@ -262,8 +262,19 @@ function renderMenu() {
   $$('[data-del]').forEach(b => b.onclick = () => {
     const i = +b.dataset.del;
     if (!confirm('Hapus menu "' + menuDraft[i].nama + '"?')) return;
-    menuDraft.splice(i,1); DB.menu = menuDraft; renderMenu(); renderDashboard(); toast('Menu dihapus (belum disimpan)');
+    menuDraft.splice(i,1); DB.menu = menuDraft; renderMenu(); renderDashboard();
+    toast('Menu dihapus & tersimpan otomatis'); autoSimpanMenu();
   });
+}
+/* Simpan otomatis ke server setelah edit/hapus — stok tidak akan kembali
+   ke nilai lama saat aplikasi dibuka ulang. */
+let autoSaveTimer = null;
+function autoSimpanMenu() {
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(async () => {
+    try { await post('/api/admin/save', { menu: DB.menu }); }
+    catch (e) { toast('Gagal simpan otomatis: ' + e.message); }
+  }, 600);
 }
 $('#btnTambahMenu').onclick = () => bukaEditor(-1);
 $('#simpanMenu').onclick = async () => {
@@ -325,7 +336,8 @@ function bukaEditor(i) {
     if (!data.nama) return toast('Nama menu wajib diisi');
     if (baru) menuDraft.push(data); else menuDraft[i] = data;
     DB.menu = menuDraft;
-    bg.remove(); renderMenu(); renderDashboard(); toast(baru ? 'Menu ditambahkan' : 'Menu diperbarui');
+    bg.remove(); renderMenu(); renderDashboard(); toast(baru ? 'Menu ditambahkan & tersimpan otomatis' : 'Menu diperbarui & tersimpan otomatis');
+    autoSimpanMenu();
   };
   bg.onclick = e => { if (e.target === bg) bg.remove(); };
 }
@@ -658,6 +670,124 @@ function renderHpp() {
     } catch (e) { toast(e.message); }
   });
 }
+/* =========================================================
+   REKAP HPP & LABA MINGGUAN — input ala Excel Rekap_Laba_Mingguan
+   ========================================================= */
+const REKAP_DEFAULT = {
+  kemasan: 350,
+  op: [
+    { nama: 'Minyak', jumlah: 126500 }, { nama: 'Gas', jumlah: 23000 },
+    { nama: 'Bensin mobil', jumlah: 100000 }, { nama: 'Upah pegawai', jumlah: 300000 },
+    { nama: 'Uang untuk Mama', jumlah: 100000 }, { nama: 'Kebersihan', jumlah: 25000 },
+    { nama: 'Wi-Fi', jumlah: 25000 }, { nama: 'Air', jumlah: 25000 },
+    { nama: 'Listrik', jumlah: 25000 }, { nama: 'Keamanan', jumlah: 12500 }
+  ],
+  items: [
+    { nama: 'Chicken Bomb', qty: 170, satuan: 'pcs', harga: 5000, bahan: 459500 },
+    { nama: 'Bigmac', qty: 216, satuan: 'pcs', harga: 5000, bahan: 513600 },
+    { nama: 'Cheezy Melt', qty: 150, satuan: 'pcs', harga: 5000, bahan: 378875 },
+    { nama: 'Spicy Chicken Roll', qty: 60, satuan: 'pcs', harga: 5000, bahan: 137375 },
+    { nama: 'Matcha Lava', qty: 30, satuan: 'pcs', harga: 5000, bahan: 53875 },
+    { nama: 'Choco Melt', qty: 30, satuan: 'pcs', harga: 5000, bahan: 58875 },
+    { nama: 'Tasty Tuna', qty: 66, satuan: 'pcs', harga: 5000, bahan: 169525 },
+    { nama: 'Cheese Ball', qty: 43, satuan: 'porsi', harga: 15000, bahan: 248700 },
+    { nama: 'Batagor', qty: 30, satuan: 'porsi', harga: 20000, bahan: 441600 }
+  ]
+};
+function rekapData() {
+  const rk = DB.settings && DB.settings.rekap_mingguan;
+  if (rk && Array.isArray(rk.items) && Array.isArray(rk.op)) return rk;
+  return JSON.parse(JSON.stringify(REKAP_DEFAULT));
+}
+/* Hitung dengan presisi penuh; total dari angka sebelum pembulatan. */
+function hitungRekap(rk) {
+  const totalOp = rk.op.reduce((a, x) => a + (Number(x.jumlah) || 0), 0);
+  const totalBahan = rk.items.reduce((a, x) => a + (Number(x.bahan) || 0), 0);
+  const kemasan = Number(rk.kemasan) || 0;
+  const rows = rk.items.map(it => {
+    const qty = Number(it.qty) || 0, harga = Number(it.harga) || 0, bahan = Number(it.bahan) || 0;
+    const alokasi = totalBahan > 0 ? bahan / totalBahan * totalOp : 0; // proporsional thd bahan baku
+    const kem = qty * kemasan;
+    const biaya = bahan + alokasi + kem;
+    const hppUnit = qty > 0 ? biaya / qty : 0;
+    const omzet = qty * harga;
+    return Object.assign({}, it, { qty, harga, bahan, alokasi, kem, biaya, hppUnit, labaUnit: harga - hppUnit, omzet, laba: omzet - biaya });
+  });
+  const tot = rows.reduce((a, r) => ({
+    qty: a.qty + r.qty, bahan: a.bahan + r.bahan, alokasi: a.alokasi + r.alokasi,
+    kem: a.kem + r.kem, biaya: a.biaya + r.biaya, omzet: a.omzet + r.omzet, laba: a.laba + r.laba
+  }), { qty: 0, bahan: 0, alokasi: 0, kem: 0, biaya: 0, omzet: 0, laba: 0 });
+  return { rows, tot, totalOp, totalBahan, kemasan };
+}
+function tdNum(v, gaya) { return '<td class="num"' + (gaya ? ' style="' + gaya + '"' : '') + '>' + rp(Math.round(v)) + '</td>'; }
+function renderRekapHpp() {
+  if (!DB.settings.rekap_mingguan) DB.settings.rekap_mingguan = JSON.parse(JSON.stringify(REKAP_DEFAULT));
+  const rk = rekapData();
+  const h = hitungRekap(rk);
+  const kemEl = $('#rkKemasan'); if (kemEl) kemEl.value = rk.kemasan;
+  const opEl = $('#rkOpTotal'); if (opEl) opEl.textContent = rp(Math.round(h.totalOp)) + ' / minggu';
+  const statEl = $('#rkStat');
+  if (statEl) statEl.innerHTML =
+    '<div class="stat-box"><b>' + rp(Math.round(h.tot.omzet)) + '</b><span>Total omzet</span></div>' +
+    '<div class="stat-box"><b>' + rp(Math.round(h.tot.bahan)) + '</b><span>Total bahan baku</span></div>' +
+    '<div class="stat-box"><b>' + rp(Math.round(h.totalOp)) + '</b><span>Biaya op / minggu</span></div>' +
+    '<div class="stat-box"><b>' + rp(Math.round(h.tot.kem)) + '</b><span>Total kemasan</span></div>' +
+    '<div class="stat-box"><b>' + rp(Math.round(h.tot.biaya)) + '</b><span>Total biaya</span></div>' +
+    '<div class="stat-box"><b style="color:' + (h.tot.laba >= 0 ? '#2E8B23' : '#C62828') + '">' + rp(Math.round(h.tot.laba)) + '</b><span>Estimasi laba bersih</span></div>';
+  const hasil = $('#rkHasil');
+  if (hasil) hasil.innerHTML = h.rows.map(r =>
+    '<tr><td><b>' + esc(r.nama) + '</b></td>' +
+    tdNum(r.qty) + '<td>' + esc(r.satuan || 'pcs') + '</td>' + tdNum(r.harga) + tdNum(r.bahan) + tdNum(r.alokasi) + tdNum(r.kem) + tdNum(r.biaya, 'font-weight:700') +
+    tdNum(r.hppUnit, 'font-weight:800;color:#8a6d00') +
+    tdNum(r.labaUnit, 'font-weight:700;color:' + (r.labaUnit >= 0 ? '#2E8B23' : '#C62828')) +
+    tdNum(r.omzet) +
+    tdNum(r.laba, 'font-weight:800;color:' + (r.laba >= 0 ? '#2E8B23' : '#C62828')) + '</tr>'
+  ).join('') + '<tr style="font-weight:800;background:var(--paper)"><td>TOTAL</td>' + tdNum(h.tot.qty) + '<td></td><td></td>' +
+    tdNum(h.tot.bahan) + tdNum(h.tot.alokasi) + tdNum(h.tot.kem) + tdNum(h.tot.biaya) + '<td></td><td></td>' + tdNum(h.tot.omzet) +
+    tdNum(h.tot.laba, 'color:' + (h.tot.laba >= 0 ? '#2E8B23' : '#C62828')) + '</tr>';
+  const inp = $('#rkInput');
+  if (inp) inp.innerHTML = rk.items.map((it, i) =>
+    '<tr><td><input class="input" data-rik="' + i + '" data-k="nama" value="' + esc(it.nama || '') + '" placeholder="Nama produk"></td>' +
+    '<td><input class="input" style="width:80px" type="number" min="0" data-rik="' + i + '" data-k="qty" value="' + (Number(it.qty) || 0) + '"></td>' +
+    '<td><input class="input" style="width:72px" data-rik="' + i + '" data-k="satuan" value="' + esc(it.satuan || 'pcs') + '"></td>' +
+    '<td><input class="input" style="width:100px" type="number" min="0" data-rik="' + i + '" data-k="harga" value="' + (Number(it.harga) || 0) + '"></td>' +
+    '<td><input class="input" style="width:120px" type="number" min="0" data-rik="' + i + '" data-k="bahan" value="' + (Number(it.bahan) || 0) + '"></td>' +
+    '<td><button class="btn btn-danger btn-sm" data-rkhapus="' + i + '">✕</button></td></tr>'
+  ).join('');
+  const opInp = $('#rkOpInput');
+  if (opInp) opInp.innerHTML = rk.op.map((o, i) =>
+    '<tr><td><input class="input" data-rok="' + i + '" data-k="nama" value="' + esc(o.nama || '') + '" placeholder="Nama biaya"></td>' +
+    '<td><input class="input" style="width:120px" type="number" min="0" data-rok="' + i + '" data-k="jumlah" value="' + (Number(o.jumlah) || 0) + '"></td>' +
+    '<td><button class="btn btn-danger btn-sm" data-rkop="' + i + '">✕</button></td></tr>'
+  ).join('');
+  const update = () => { renderRekapHpp(); autoSimpanRekap(); };
+  $$('#rkInput [data-rik]').forEach(el => el.onchange = () => {
+    const it = rk.items[+el.dataset.rik], k = el.dataset.k;
+    it[k] = (k === 'nama' || k === 'satuan') ? el.value : (Number(el.value) || 0);
+    update();
+  });
+  $$('#rkInput [data-rkhapus]').forEach(b => b.onclick = () => { rk.items.splice(+b.dataset.rkhapus, 1); update(); });
+  $$('#rkOpInput [data-rok]').forEach(el => el.onchange = () => {
+    const o = rk.op[+el.dataset.rok], k = el.dataset.k;
+    o[k] = k === 'nama' ? el.value : (Number(el.value) || 0);
+    update();
+  });
+  $$('#rkOpInput [data-rkop]').forEach(b => b.onclick = () => { rk.op.splice(+b.dataset.rkop, 1); update(); });
+  if (kemEl) kemEl.onchange = () => { rk.kemasan = Number(kemEl.value) || 0; update(); };
+  const tmb = $('#rkTambah'); if (tmb) tmb.onclick = () => { rk.items.push({ nama: '', qty: 0, satuan: 'pcs', harga: 0, bahan: 0 }); update(); };
+  const tmbOp = $('#rkTambahOp'); if (tmbOp) tmbOp.onclick = () => { rk.op.push({ nama: '', jumlah: 0 }); update(); };
+  const btn = $('#rkSimpan'); if (btn) btn.onclick = () => simpanRekap(true);
+}
+let rkSaveTimer = null;
+function autoSimpanRekap() { clearTimeout(rkSaveTimer); rkSaveTimer = setTimeout(() => simpanRekap(false), 800); }
+async function simpanRekap(showToast) {
+  try {
+    DB.settings.rekap_mingguan = rekapData();
+    await post('/api/admin/save', { settings: { rekap_mingguan: DB.settings.rekap_mingguan } });
+    if (showToast) toast('✓ Rekap mingguan tersimpan');
+  } catch (e) { if (showToast) toast(e.message); }
+}
+
 function editorResep(id) {
   const m = DB.menu.find(x => x.id === id);
   if (!m) return;

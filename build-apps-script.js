@@ -466,7 +466,7 @@ function simpan_(b) {
     var boleh = ['nama_toko', 'tagline', 'alamat', 'maps_url', 'instagram', 'wa', 'logo',
       'warna_utama', 'warna_aksen', 'kertas_nota', 'hari_buka', 'printer', 'ongkos_kurir',
       'biaya_bulanan', 'karyawan', 'target_laba', 'target_biaya', 'target_hpp', 'susut', 'pajak',
-      'kemasan_per_unit'];
+      'kemasan_per_unit', 'rekap_mingguan'];
     boleh.forEach(function (k) {
       if (b.settings[k] !== undefined) d.settings[k] = b.settings[k];
     });

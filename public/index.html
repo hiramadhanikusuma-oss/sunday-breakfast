@@ -251,6 +251,16 @@
       <label class="op-field">Catatan untuk kurir <span class="op-pilihan">(opsional)</span>
         <input class="op-input" id="opCatatan" placeholder="Mis. titip di depan pintu">
       </label>
+      <label class="op-field">Wilayah tujuan (ongkos kurir)
+        <select class="op-input" id="opOngkirPilih">
+          <option value="10000">📍 Mataram — Rp10.000</option>
+          <option value="15000">📍 Lombok Barat — Rp15.000</option>
+          <option value="manual">✏️ Wilayah lain — isi manual</option>
+        </select>
+      </label>
+      <label class="op-field" id="opOngkirManualWrap" style="display:none">Nominal ongkos kurir (Rp)
+        <input class="op-input" id="opOngkirManual" type="number" min="0" step="500" inputmode="numeric" placeholder="cth: 20000">
+      </label>
       <div class="op-ongkir">🚚 Ongkos kurir: <b id="opOngkir">Rp 0</b> — total akhir dikonfirmasi kakak kami lewat WhatsApp.</div>
     </div>
   </div>

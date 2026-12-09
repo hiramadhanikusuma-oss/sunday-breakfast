@@ -282,6 +282,9 @@ body.drawer-buka { overflow: hidden; }
 .uang-cepat button:active { transform: translateY(0); }
 .uang-cepat button.aktif { background: var(--accent); border-color: var(--accent-dark); color: var(--ink); }
 .kembalian { text-align: right; font-size: .8rem; margin: 10px 0; }
+
+/* tabel rekap: angka rata kanan agar mudah dipindai */
+.menu-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .kembalian b { font-size: 1rem; }
 
 /* ---------- LAPORAN ---------- */
