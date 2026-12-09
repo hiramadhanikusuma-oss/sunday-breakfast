@@ -777,6 +777,13 @@ function renderRekapHpp() {
   const tmb = $('#rkTambah'); if (tmb) tmb.onclick = () => { rk.items.push({ nama: '', qty: 0, satuan: 'pcs', harga: 0, bahan: 0 }); update(); };
   const tmbOp = $('#rkTambahOp'); if (tmbOp) tmbOp.onclick = () => { rk.op.push({ nama: '', jumlah: 0 }); update(); };
   const btn = $('#rkSimpan'); if (btn) btn.onclick = () => simpanRekap(true);
+  const buka = $('#rkBukaSheet');
+  if (buka) buka.onclick = async () => {
+    try {
+      const r = await post('/api/admin/sheet', {});
+      window.open(r.url, '_blank');
+    } catch (e) { toast(e.message); }
+  };
 }
 let rkSaveTimer = null;
 function autoSimpanRekap() { clearTimeout(rkSaveTimer); rkSaveTimer = setTimeout(() => simpanRekap(false), 800); }

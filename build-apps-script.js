@@ -42,6 +42,7 @@ const source = `/* =========================================================
 var ADMIN_HTML = __ADMIN_HTML__;
 var SEED_JSON = __SEED_JSON__;
 var NAMA_SHEET = 'db';
+var SHEET_REKAP = 'Rekap Mingguan';
 var NAMA_FOLDER = 'Sunday Breakfast — Laporan';
 
 function doGet(e) {
@@ -110,6 +111,7 @@ function prosesPost_(b, p) {
   if (r === '/api/admin/pesanan/konfirmasi') return konfirmasiPesanan_(b);
   if (r === '/api/admin/pesanan/hapus') return hapusPesanan_(b);
   if (r === '/api/admin/save') return simpan_(b);
+  if (r === '/api/admin/sheet') return sheetInfo_();
   if (r === '/api/admin/upload') return unggah_(b);
   if (r === '/api/admin/transaksi') return transaksi_(b);
   if (r === '/api/admin/transaksi/refund') return refund_(b);
@@ -279,8 +281,84 @@ function bacaDB_() {
     var seedOngkir = (JSON.parse(SEED_JSON).settings || {}).ongkos_kurir;
     out.settings.ongkos_kurir = Number(seedOngkir || 10000);
   }
+  /* Rekap mingguan: kalau tab "Rekap Mingguan" ada di spreadsheet, itulah sumber
+     kebenarannya — user bisa edit langsung di Google Sheets. Kalau belum ada,
+     buat tab-nya dari data yang tersimpan. */
+  try {
+    var rkSheet = bacaRekapSheet_();
+    if (rkSheet) out.settings.rekap_mingguan = rkSheet;
+    else if (out.settings.rekap_mingguan) tulisRekapSheet_(out.settings.rekap_mingguan);
+  } catch (e) {}
   out.pesanan.sort(function (a, b) { return String(b.waktu || '').localeCompare(String(a.waktu || '')); });
   return out;
+}
+
+/* ---------- TAB "REKAP MINGGUAN" DI SPREADSHEET (bisa diedit langsung) ---------- */
+function bacaRekapSheet_() {
+  var ss = sheetDB_().getParent();
+  var sh = ss.getSheetByName(SHEET_REKAP);
+  if (!sh) return null;
+  var v = sh.getDataRange().getValues();
+  var rk = { kemasan: 350, op: [], items: [] };
+  var mode = '', adaHeader = false;
+  for (var i = 0; i < v.length; i++) {
+    var a = String(v[i][0] === null || v[i][0] === undefined ? '' : v[i][0]).trim();
+    var A = a.toUpperCase();
+    if (!a) { mode = ''; continue; } /* baris kosong menutup bagian */
+    if (A.indexOf('KEMASAN') === 0) { rk.kemasan = Number(v[i][1]) || 0; continue; }
+    if (A === 'PRODUK') { mode = 'items'; adaHeader = true; continue; }
+    if (A.indexOf('BIAYA OPERASIONAL') === 0) { mode = 'op'; continue; }
+    if (A.indexOf('REKAP MINGGUAN') === 0) continue;
+    if (mode === 'items') {
+      rk.items.push({
+        nama: a,
+        qty: Number(v[i][1]) || 0,
+        satuan: String(v[i][2] === null || v[i][2] === undefined ? 'pcs' : v[i][2]).trim() || 'pcs',
+        harga: Number(v[i][3]) || 0,
+        bahan: Number(v[i][4]) || 0
+      });
+    } else if (mode === 'op') {
+      rk.op.push({ nama: a, jumlah: Number(v[i][1]) || 0 });
+    }
+  }
+  return adaHeader ? rk : null;
+}
+function tulisRekapSheet_(rk) {
+  var ss = sheetDB_().getParent();
+  var sh = ss.getSheetByName(SHEET_REKAP) || ss.insertSheet(SHEET_REKAP);
+  var baris = [['REKAP MINGGUAN — SUNDAY BREAKFAST'], []];
+  baris.push(['Kemasan per unit (Rp)', Number(rk.kemasan) || 0]);
+  baris.push([]);
+  baris.push(['PRODUK', 'Terjual/minggu', 'Satuan', 'Harga/unit', 'Bahan baku/minggu']);
+  (rk.items || []).forEach(function (x) {
+    baris.push([x.nama || '', Number(x.qty) || 0, x.satuan || 'pcs', Number(x.harga) || 0, Number(x.bahan) || 0]);
+  });
+  baris.push([]);
+  baris.push(['BIAYA OPERASIONAL MINGGUAN', 'Jumlah/minggu']);
+  (rk.op || []).forEach(function (x) { baris.push([x.nama || '', Number(x.jumlah) || 0]); });
+  var lebar = 5;
+  sh.clearContents();
+  sh.getRange(1, 1, baris.length, lebar).setValues(baris.map(function (r) {
+    while (r.length < lebar) r.push('');
+    return r;
+  }));
+  sh.getRange(1, 1).setFontWeight('bold').setFontSize(12);
+  sh.getRange(5, 1, 1, 5).setFontWeight('bold');
+  var barisOp = 7 + (rk.items || []).length; /* 1-based: header op setelah 1 baris kosong */
+  sh.getRange(barisOp, 1, 1, 2).setFontWeight('bold');
+  sh.getRange(6, 4, Math.max(1, (rk.items || []).length), 2).setNumberFormat('Rp#,##0');
+  sh.getRange(barisOp + 1, 2, Math.max(1, (rk.op || []).length), 1).setNumberFormat('Rp#,##0');
+  sh.autoResizeColumns(1, 5);
+  return true;
+}
+function sheetInfo_() {
+  var ss = sheetDB_().getParent();
+  var sh = ss.getSheetByName(SHEET_REKAP);
+  return {
+    ok: true,
+    url: 'https://docs.google.com/spreadsheets/d/' + ss.getId() + '/edit' + (sh ? '#gid=' + sh.getSheetId() : ''),
+    sheet: SHEET_REKAP
+  };
 }
 function tulisDB_(d) {
   var baris = [['collection', 'id', 'json']];
@@ -470,6 +548,10 @@ function simpan_(b) {
     boleh.forEach(function (k) {
       if (b.settings[k] !== undefined) d.settings[k] = b.settings[k];
     });
+    /* Tulis juga ke tab "Rekap Mingguan" supaya bisa diedit langsung di Sheets. */
+    if (b.settings.rekap_mingguan) {
+      try { tulisRekapSheet_(b.settings.rekap_mingguan); } catch (e) {}
+    }
   }
   if (b.pin_baru) {
     if (String(b.pin_baru).length < 4) return { error: 'PIN minimal 4 karakter' };

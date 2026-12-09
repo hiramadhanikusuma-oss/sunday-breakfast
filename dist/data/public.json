@@ -101,7 +101,117 @@
         "gaji": 800000
       }
     ],
-    "maps_url": "https://maps.app.goo.gl/snt9L8pg4YCXPZhb9"
+    "maps_url": "https://maps.app.goo.gl/snt9L8pg4YCXPZhb9",
+    "rekap_mingguan": {
+      "kemasan": 350,
+      "op": [
+        {
+          "nama": "Minyak",
+          "jumlah": 126500
+        },
+        {
+          "nama": "Gas",
+          "jumlah": 23000
+        },
+        {
+          "nama": "Bensin mobil",
+          "jumlah": 100000
+        },
+        {
+          "nama": "Upah pegawai",
+          "jumlah": 300000
+        },
+        {
+          "nama": "Uang untuk Mama",
+          "jumlah": 100000
+        },
+        {
+          "nama": "Kebersihan",
+          "jumlah": 25000
+        },
+        {
+          "nama": "Wi-Fi",
+          "jumlah": 25000
+        },
+        {
+          "nama": "Air",
+          "jumlah": 25000
+        },
+        {
+          "nama": "Listrik",
+          "jumlah": 25000
+        },
+        {
+          "nama": "Keamanan",
+          "jumlah": 12500
+        }
+      ],
+      "items": [
+        {
+          "nama": "Chicken Bomb",
+          "qty": 170,
+          "satuan": "pcs",
+          "harga": 5000,
+          "bahan": 459500
+        },
+        {
+          "nama": "Bigmac",
+          "qty": 216,
+          "satuan": "pcs",
+          "harga": 5000,
+          "bahan": 513600
+        },
+        {
+          "nama": "Cheezy Melt",
+          "qty": 150,
+          "satuan": "pcs",
+          "harga": 5000,
+          "bahan": 378875
+        },
+        {
+          "nama": "Spicy Chicken Roll",
+          "qty": 60,
+          "satuan": "pcs",
+          "harga": 5000,
+          "bahan": 137375
+        },
+        {
+          "nama": "Matcha Lava",
+          "qty": 30,
+          "satuan": "pcs",
+          "harga": 5000,
+          "bahan": 53875
+        },
+        {
+          "nama": "Choco Melt",
+          "qty": 30,
+          "satuan": "pcs",
+          "harga": 5000,
+          "bahan": 58875
+        },
+        {
+          "nama": "Tasty Tuna",
+          "qty": 66,
+          "satuan": "pcs",
+          "harga": 5000,
+          "bahan": 169525
+        },
+        {
+          "nama": "Cheese Ball",
+          "qty": 43,
+          "satuan": "porsi",
+          "harga": 15000,
+          "bahan": 248700
+        },
+        {
+          "nama": "Batagor",
+          "qty": 30,
+          "satuan": "porsi",
+          "harga": 20000,
+          "bahan": 441600
+        }
+      ]
+    }
   },
   "menu": [
     {
