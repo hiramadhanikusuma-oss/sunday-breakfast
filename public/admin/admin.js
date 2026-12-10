@@ -262,18 +262,22 @@ function renderMenu() {
   $$('[data-del]').forEach(b => b.onclick = () => {
     const i = +b.dataset.del;
     if (!confirm('Hapus menu "' + menuDraft[i].nama + '"?')) return;
+    const idHapus = menuDraft[i].id;
     menuDraft.splice(i,1); DB.menu = menuDraft; renderMenu(); renderDashboard();
-    toast('Menu dihapus & tersimpan otomatis'); autoSimpanMenu();
+    toast('Menu dihapus & tersimpan otomatis'); autoSimpanMenu(null, idHapus);
   });
 }
 /* Simpan otomatis ke server setelah edit/hapus — stok tidak akan kembali
-   ke nilai lama saat aplikasi dibuka ulang. */
+   ke nilai lama saat aplikasi dibuka ulang. Simpan per-item supaya data lama
+   di perangkat lain tidak menimpa stok terbaru seluruh menu. */
 let autoSaveTimer = null;
-function autoSimpanMenu() {
+function autoSimpanMenu(item, hapusId) {
   clearTimeout(autoSaveTimer);
   autoSaveTimer = setTimeout(async () => {
-    try { await post('/api/admin/save', { menu: DB.menu }); }
-    catch (e) { toast('Gagal simpan otomatis: ' + e.message); }
+    try {
+      const body = hapusId ? { menu_hapus: hapusId } : (item ? { menu_item: item } : { menu: DB.menu });
+      await post('/api/admin/save', body);
+    } catch (e) { toast('Gagal simpan otomatis: ' + e.message); }
   }, 600);
 }
 $('#btnTambahMenu').onclick = () => bukaEditor(-1);
@@ -337,7 +341,7 @@ function bukaEditor(i) {
     if (baru) menuDraft.push(data); else menuDraft[i] = data;
     DB.menu = menuDraft;
     bg.remove(); renderMenu(); renderDashboard(); toast(baru ? 'Menu ditambahkan & tersimpan otomatis' : 'Menu diperbarui & tersimpan otomatis');
-    autoSimpanMenu();
+    autoSimpanMenu(data);
   };
   bg.onclick = e => { if (e.target === bg) bg.remove(); };
 }
@@ -777,6 +781,7 @@ function renderRekapHpp() {
   const tmb = $('#rkTambah'); if (tmb) tmb.onclick = () => { rk.items.push({ nama: '', qty: 0, satuan: 'pcs', harga: 0, bahan: 0 }); update(); };
   const tmbOp = $('#rkTambahOp'); if (tmbOp) tmbOp.onclick = () => { rk.op.push({ nama: '', jumlah: 0 }); update(); };
   const btn = $('#rkSimpan'); if (btn) btn.onclick = () => simpanRekap(true);
+  const exp = $('#rkExport'); if (exp) exp.onclick = eksporRekapExcel;
   const buka = $('#rkBukaSheet');
   if (buka) buka.onclick = async () => {
     try {
@@ -793,6 +798,66 @@ async function simpanRekap(showToast) {
     await post('/api/admin/save', { settings: { rekap_mingguan: DB.settings.rekap_mingguan } });
     if (showToast) toast('✓ Rekap mingguan tersimpan');
   } catch (e) { if (showToast) toast(e.message); }
+}
+/* Export rekap ke file yang bisa langsung dibuka di Excel.
+   Di HP (APK) file disimpan ke folder Download lewat jembatan SundayFile. */
+function barisCSV(rows) {
+  return '\uFEFF' + rows.map(r => r.map(v => {
+    const s = String(v === null || v === undefined ? '' : v);
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }).join(',')).join('\r\n');
+}
+function eksporRekapExcel() {
+  const h = hitungRekap(rekapData());
+  const rows = [
+    ['REKAP HPP & LABA MINGGUAN — SUNDAY BREAKFAST'],
+    ['Kemasan per unit (Rp)', h.kemasan],
+    [],
+    ['Produk', 'Jumlah terjual/minggu', 'Satuan', 'Harga jual per unit', 'Total bahan baku/minggu',
+      'Alokasi Operasional', 'Kemasan', 'Total Biaya', 'HPP per unit', 'Laba per unit', 'Omzet', 'Laba mingguan']
+  ];
+  h.rows.forEach(r => rows.push([
+    r.nama || '', r.qty, r.satuan || 'pcs', r.harga, Math.round(r.bahan), Math.round(r.alokasi),
+    Math.round(r.kem), Math.round(r.biaya), Math.round(r.hppUnit), Math.round(r.labaUnit),
+    Math.round(r.omzet), Math.round(r.laba)
+  ]));
+  rows.push(['TOTAL', h.tot.qty, '', '', Math.round(h.tot.bahan), Math.round(h.tot.alokasi),
+    Math.round(h.tot.kem), Math.round(h.tot.biaya), '', '', Math.round(h.tot.omzet), Math.round(h.tot.laba)]);
+  rows.push([]);
+  rows.push(['RINGKASAN MINGGUAN', 'Nilai (Rp)']);
+  rows.push(['Total omzet', Math.round(h.tot.omzet)]);
+  rows.push(['Total bahan baku', Math.round(h.tot.bahan)]);
+  rows.push(['Total biaya operasional mingguan', Math.round(h.totalOp)]);
+  rows.push(['Total kemasan', Math.round(h.tot.kem)]);
+  rows.push(['Total biaya', Math.round(h.tot.biaya)]);
+  rows.push(['Estimasi laba bersih mingguan', Math.round(h.tot.laba)]);
+  rows.push([]);
+  rows.push(['RINCIAN BIAYA OPERASIONAL MINGGUAN', 'Jumlah (Rp)']);
+  rekapData().op.forEach(x => rows.push([x.nama || '', Number(x.jumlah) || 0]));
+  rows.push([]);
+  rows.push(['CATATAN', '']);
+  rows.push(['Angka ini estimasi awal.', 'Biaya saus sachet belum dimasukkan karena harga sachet belum tersedia.']);
+  rows.push(['Beberapa rincian bahan baku masih estimasi.', 'Perlu diverifikasi.']);
+  rows.push(['Cheese Ball menghasilkan 345 pcs.', 'Rekap memakai 43 porsi x 8 pcs; 1 pcs belum dihitung sebagai porsi terjual.']);
+  const csv = barisCSV(rows);
+  const nama = 'Rekap_Laba_Mingguan.csv';
+  if (window.SundayFile && window.SundayFile.simpan) {
+    try {
+      const b64 = btoa(unescape(encodeURIComponent(csv)));
+      const hasil = String(window.SundayFile.simpan(nama, b64) || '');
+      toast(hasil.indexOf('ERR') === 0 ? 'Gagal simpan: ' + hasil.replace('ERR', '') : '✓ Tersimpan di ' + hasil);
+      return;
+    } catch (e) { /* lanjut ke unduhan biasa */ }
+  }
+  try {
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = nama;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast('✓ File ' + nama + ' diunduh — buka dengan Excel');
+  } catch (e) { toast('Gagal export: ' + e.message); }
 }
 
 function editorResep(id) {

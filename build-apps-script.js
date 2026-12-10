@@ -558,6 +558,21 @@ function simpan_(b) {
     d.settings.pin_hash = sha256_((d.settings.pin_salt || '') + ':' + String(b.pin_baru));
     d.settings.pin_admin = String(b.pin_baru); // terlihat di Sheet db → settings → pin_admin
   }
+  /* Simpan satu item saja (dipakai auto-save stok): mencegah data lama di
+     perangkat lain menimpa stok terbaru seluruh menu. */
+  if (b.menu_item && b.menu_item.id) {
+    var mi = b.menu_item;
+    if (mi.stok !== null && mi.stok !== undefined && !isNaN(Number(mi.stok))) mi.habis = Number(mi.stok) <= 0;
+    if (!Array.isArray(d.menu)) d.menu = [];
+    var miIdx = -1;
+    for (var mi2 = 0; mi2 < d.menu.length; mi2++) {
+      if (d.menu[mi2] && d.menu[mi2].id === mi.id) { miIdx = mi2; break; }
+    }
+    if (miIdx >= 0) d.menu[miIdx] = mi; else d.menu.push(mi);
+  }
+  if (b.menu_hapus) {
+    d.menu = (d.menu || []).filter(function (x) { return !x || x.id !== String(b.menu_hapus); });
+  }
   if (Array.isArray(b.menu)) {
     /* Stok dan status habis selalu sinkron: stok 0 = habis, stok diisi ulang = otomatis aktif lagi. */
     b.menu.forEach(function (m) {
@@ -785,6 +800,49 @@ function eksporCSV_(d, jenis, dari, sampai) {
       ['Estimasi penjualan / hari (pcs)', Math.round(pcs / hari)],
       ['Laba per pcs rata-rata', Math.round(omzet * margin / Math.max(1, pcs))]
     ];
+  } else if (jenis === 'rekapexcel') {
+    /* Export persis seperti file Excel Rekap_Laba_Mingguan (dari tab Rekap Mingguan). */
+    var rk2 = (d.settings || {}).rekap_mingguan || {};
+    var items2 = rk2.items || [];
+    var op2 = rk2.op || [];
+    var kem2 = Number(rk2.kemasan !== undefined && rk2.kemasan !== null ? rk2.kemasan : 350);
+    var totalOp2 = op2.reduce(function (a, x) { return a + (Number(x.jumlah) || 0); }, 0);
+    var totalBahan2 = items2.reduce(function (a, x) { return a + (Number(x.bahan) || 0); }, 0);
+    rows = [['Produk', 'Jumlah terjual/minggu', 'Satuan', 'Harga jual per unit', 'Total bahan baku/minggu',
+      'Alokasi Operasional', 'Kemasan', 'Total Biaya', 'HPP per unit', 'Laba per unit', 'Omzet', 'Laba mingguan']];
+    var T2 = { qty: 0, bahan: 0, alokasi: 0, kem: 0, biaya: 0, omzet: 0, laba: 0 };
+    items2.forEach(function (it) {
+      var qty = Number(it.qty) || 0, harga = Number(it.harga) || 0, bahan = Number(it.bahan) || 0;
+      var alokasi = totalBahan2 > 0 ? bahan / totalBahan2 * totalOp2 : 0;
+      var kem = qty * kem2;
+      var biaya = bahan + alokasi + kem;
+      var hpp = qty > 0 ? biaya / qty : 0;
+      var omzet = qty * harga;
+      var laba = omzet - biaya;
+      rows.push([it.nama || '', qty, it.satuan || 'pcs', harga, Math.round(bahan), Math.round(alokasi), Math.round(kem),
+        Math.round(biaya), Math.round(hpp), Math.round(harga - hpp), Math.round(omzet), Math.round(laba)]);
+      T2.qty += qty; T2.bahan += bahan; T2.alokasi += alokasi; T2.kem += kem;
+      T2.biaya += biaya; T2.omzet += omzet; T2.laba += laba;
+    });
+    rows.push(['TOTAL', T2.qty, '', '', Math.round(T2.bahan), Math.round(T2.alokasi), Math.round(T2.kem),
+      Math.round(T2.biaya), '', '', Math.round(T2.omzet), Math.round(T2.laba)]);
+    rows.push([]);
+    rows.push(['RINGKASAN MINGGUAN', 'Nilai (Rp)']);
+    rows.push(['Total omzet', Math.round(T2.omzet)]);
+    rows.push(['Total bahan baku', Math.round(T2.bahan)]);
+    rows.push(['Total biaya operasional mingguan', Math.round(totalOp2)]);
+    rows.push(['Total kemasan', Math.round(T2.kem)]);
+    rows.push(['Total biaya', Math.round(T2.biaya)]);
+    rows.push(['Estimasi laba bersih mingguan', Math.round(T2.laba)]);
+    rows.push([]);
+    rows.push(['RINCIAN BIAYA OPERASIONAL MINGGUAN', 'Jumlah (Rp)']);
+    op2.forEach(function (x) { rows.push([x.nama || '', Number(x.jumlah) || 0]); });
+    rows.push([]);
+    rows.push(['CATATAN', '']);
+    rows.push(['Angka ini estimasi awal.', 'Biaya saus sachet belum dimasukkan karena harga sachet belum tersedia.']);
+    rows.push(['Beberapa rincian bahan baku masih estimasi.', 'Perlu diverifikasi.']);
+    rows.push(['Cheese Ball menghasilkan 345 pcs.', 'Rekap memakai 43 porsi x 8 pcs; 1 pcs belum dihitung sebagai porsi terjual.']);
+    rows.push(['Kemasan per unit', kem2]);
   }
   return csv_(rows);
 }

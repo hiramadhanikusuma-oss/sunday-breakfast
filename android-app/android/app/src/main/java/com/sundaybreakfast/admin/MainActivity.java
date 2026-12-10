@@ -13,14 +13,19 @@ import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanResult;
 import android.content.BroadcastReceiver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
+import android.provider.MediaStore;
 import android.provider.Settings;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -30,6 +35,8 @@ import com.getcapacitor.BridgeActivity;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -70,11 +77,14 @@ public class MainActivity extends BridgeActivity {
         WebView web = getBridge().getWebView();
         try {
             WebSettings st = web.getSettings();
-            st.setCacheMode(WebSettings.LOAD_CACHE_ELSE_NETWORK);
+            /* Admin harus selalu memakai versi terbaru dari server: cache lama
+               membuat fitur baru (auto-save stok) tidak aktif di HP. */
+            st.setCacheMode(WebSettings.LOAD_NO_CACHE);
             st.setDomStorageEnabled(true);
             st.setDatabaseEnabled(true);
         } catch (Exception ignored) {}
         web.addJavascriptInterface(new PrinterBridge(), "SundayPrinter");
+        web.addJavascriptInterface(new FileBridge(), "SundayFile");
         web.addJavascriptInterface(new NotifBridge(), "SundayNotify");
         mintaIzinBluetoothJikaPerlu();
         mintaIzinNotifikasiJikaPerlu();
@@ -808,6 +818,43 @@ public class MainActivity extends BridgeActivity {
                                 .setAutoCancel(true);
                 nm.notify((int) (System.currentTimeMillis() % 100000), b.build());
             } catch (Exception ignored) {}
+        }
+    }
+
+    public class FileBridge {
+        @JavascriptInterface
+        public boolean isAvailable() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public String simpan(String nama, String base64) {
+            try {
+                byte[] data = Base64.decode(base64, Base64.DEFAULT);
+                String aman = String.valueOf(nama == null ? "export.csv" : nama)
+                        .replaceAll("[\\\\/:*?\"<>|]", "-");
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues cv = new ContentValues();
+                    cv.put(MediaStore.MediaColumns.DISPLAY_NAME, aman);
+                    cv.put(MediaStore.MediaColumns.MIME_TYPE, "text/csv");
+                    cv.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                    if (uri == null) return "ERR gagal membuat file";
+                    OutputStream os = getContentResolver().openOutputStream(uri);
+                    if (os == null) return "ERR gagal menulis file";
+                    os.write(data);
+                    os.close();
+                } else {
+                    File f = new File(Environment.getExternalStoragePublicDirectory(
+                            Environment.DIRECTORY_DOWNLOADS), aman);
+                    FileOutputStream fo = new FileOutputStream(f);
+                    fo.write(data);
+                    fo.close();
+                }
+                return "Download/" + aman;
+            } catch (Exception e) {
+                return "ERR " + e.getMessage();
+            }
         }
     }
 
