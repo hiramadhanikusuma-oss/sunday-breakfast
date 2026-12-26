@@ -7,12 +7,42 @@ let DB = null;
 
 /* Mode online (Google Apps Script) atau server lokal */
 const AS_MODE = !!(window.CONFIG && window.CONFIG.appsScript);
+const NATIVE_MODE = !!(window.SundayFile && typeof window.SundayFile.request === 'function');
 const PUBLIC_BASE = (window.CONFIG && window.CONFIG.publicBase) || 'https://sunday-breakfast.vercel.app';
 function apiUrl(url) {
   if (!AS_MODE) return url;
   const base = (window.CONFIG && window.CONFIG.apiBase) || (location.origin + location.pathname);
   const token = localStorage.getItem('sunday_token') || '';
   return base + '?r=' + encodeURIComponent(url) + (token ? '&token=' + encodeURIComponent(token) : '');
+}
+async function nativeFetch(url, bodyObj) {
+  /* Untuk APK: kirim langsung lewat jaringan HP, bypass WebView cache/redirect */
+  const body = JSON.stringify(bodyObj || {});
+  const resp = window.SundayFile.request(url, body);
+  let parsed;
+  try { parsed = JSON.parse(resp || '{}'); } catch (e) { throw new Error('Respon server tidak valid'); }
+  if (parsed && parsed.error) throw new Error(parsed.error);
+  return parsed;
+}
+async function nativeRpc(method, data) {
+  /* Backend yang ter-deploy memakai POST lalu GET /api/result?rid=... */
+  const base = (window.CONFIG && window.CONFIG.apiBase) || PUBLIC_BASE;
+  const rid = 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const token = localStorage.getItem('sunday_token') || '';
+  const kirim = Object.assign({}, keUrlRelatif(JSON.parse(JSON.stringify(data || {}))), {
+    r: method, rid: rid, token: token
+  });
+  await nativeFetch(base, kirim);
+  const getUrl = base + '?r=' + encodeURIComponent('/api/result?rid=' + rid);
+  const res = await nativeFetch(getUrl, { __get: 1 });
+  if (res && res.error) throw new Error(res.error);
+  if (res && res.token) { localStorage.setItem('sunday_token', res.token); simpanTokenNative(); }
+  return normalisasiData(res);
+}
+async function nativeGetText(url) {
+  const raw = String(window.SundayFile.request(url, '{"__get":1}') || '');
+  if (raw.indexOf('{"error":') === 0) throw new Error(JSON.parse(raw).error);
+  return raw;
 }
 
 function toast(msg) {
@@ -46,8 +76,9 @@ async function api(url, opts) {
   if (AS_MODE && d.token) { localStorage.setItem('sunday_token', d.token); simpanTokenNative(); }
   return normalisasiData(d);
 }
-/* Apps Script Web App selalu meng-redirect POST; kirim lewat POST lalu ambil hasil via GET /api/result */
 async function postRaw(url, data) {
+  /* Di APK: pakai native network (bypass WebView bugs) */
+  if (NATIVE_MODE) return nativeRpc(url, data || {});
   const base = window.CONFIG.apiBase;
   const rid = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const kirim = AS_MODE ? keUrlRelatif(JSON.parse(JSON.stringify(data || {}))) : (data || {});
@@ -64,6 +95,7 @@ async function postRaw(url, data) {
   return normalisasiData(d);
 }
 const post = (url, data) => {
+  if (NATIVE_MODE) return nativeRpc(url, data || {});
   if (AS_MODE) return postRaw(url, data);
   return api(url, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
@@ -1207,6 +1239,10 @@ function simpanTokenNative() {
   if (window.SundayNotify && window.SundayNotify.simpanToken) {
     try { window.SundayNotify.simpanToken(token); } catch (e) {}
   }
+  /* Untuk native mode APK: simpan token supaya tidak perlu login berulang kala */
+  if (window.SundayFile && typeof window.SundayFile.simpanToken === 'function') {
+    try { window.SundayFile.simpanToken(token); } catch (e) {}
+  }
 }
 function notifikasiPesanan(p) {
   const judul = 'Pesanan baru ' + (p.no_pesanan || '');
@@ -1608,9 +1644,19 @@ $('#lapTahunIni').onclick = () => { const d=new Date(); $('#lapDari').value=new 
 $$('#grafikTabs button').forEach(b => b.onclick = () => { grafikMode = b.dataset.grafik; renderGrafik(); });
 $('#lapDari').onchange = renderLaporan;
 $('#lapSampai').onchange = renderLaporan;
-$$('[data-export]').forEach(b => b.onclick = () => {
+$$('[data-export]').forEach(b => b.onclick = async () => {
   const q = new URLSearchParams({ jenis:b.dataset.export, dari:$('#lapDari').value, sampai:$('#lapSampai').value });
-  window.location.href = apiUrl('/api/export?' + q);
+  const url = apiUrl('/api/export?' + q);
+  if (NATIVE_MODE) {
+    try {
+      const csv = await nativeGetText(url);
+      const nama = 'Sunday_' + b.dataset.export + '.csv';
+      const hasil = String(window.SundayFile.simpan(nama, btoa(unescape(encodeURIComponent(csv)))) || '');
+      toast(hasil.indexOf('ERR') === 0 ? hasil : '✓ Tersimpan di ' + hasil);
+    } catch (e) { toast('Gagal export: ' + e.message); }
+    return;
+  }
+  window.location.href = url;
 });
 $('#simpanDrive').onclick = async () => {
   const p = { ...(DB.settings.printer||{}), drive_email:$('#driveEmail').value.trim(), drive_url:$('#driveUrl').value.trim() };
@@ -1626,14 +1672,15 @@ $('#kirimDrive').onclick = async () => {
   for (const j of jenis) {
     try {
       const q = new URLSearchParams({ jenis:j, dari:$('#lapDari').value, sampai:$('#lapSampai').value });
-      const r = await fetch(apiUrl('/api/export?'+q));
-      const csvText = await r.text();
+      const csvText = NATIVE_MODE ? await nativeGetText(apiUrl('/api/export?'+q))
+        : await (await fetch(apiUrl('/api/export?'+q))).text();
       const payload = { email:$('#driveEmail').value.trim(), name:'Sunday Breakfast - '+j, csv:csvText };
       if (AS_MODE) {
         payload.r = 'drive';
         payload.token = localStorage.getItem('sunday_token') || '';
       }
-      await fetch(url, {
+      if (NATIVE_MODE) window.SundayFile.request(url, JSON.stringify(payload));
+      else await fetch(url, {
         method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
         body: JSON.stringify(payload)
       });

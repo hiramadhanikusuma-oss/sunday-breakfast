@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "builds": [
+    { "src": "api/data.js", "use": "@vercel/node" }
+  ],
+  "functions": {
+    "api/data.js": {
+      "maxDuration": 30
+    }
+  },
+  "redirects": [
+    { "source": "/api/:path*", "destination": "/api/data.js" }
+  ]
+}

@@ -48,7 +48,21 @@ var NAMA_FOLDER = 'Sunday Breakfast — Laporan';
 function doGet(e) {
   var p = (e && e.parameter) || {};
   var r = p.r || '';
-  if (r === '/api/admin/session') return json_({ auth: cekToken_(p.token) });
+  var token = p.token || '';
+  /* API langsung (tanpa redirect) — untuk APK */
+  if (r === '/api/admin/session') return json_({ auth: cekToken_(token) });
+  if (r === '/api/data') {
+    if (!cekToken_(token)) return json_({ error: 'Belum login' });
+    return json_(bacaDB_());
+  }
+  if (r === '/api/login') {
+    var body = (e && e.postData && e.postData.contents) ? JSON.parse(e.postData.contents) : {};
+    return login_(body);
+  }
+  if (r === '/api/admin/login') {
+    var body = (e && e.postData && e.postData.contents) ? JSON.parse(e.postData.contents) : {};
+    return login_(body);
+  }
   if (r === '/api/public') {
     var pub = bacaDB_();
     var dataPub = { settings: settingsPublik_(pub.settings), menu: pub.menu };
@@ -57,7 +71,7 @@ function doGet(e) {
     return json_(dataPub);
   }
   if (r.indexOf('/api/export') === 0) {
-    if (!cekToken_(p.token)) return json_({ error: 'Belum login' });
+    if (!cekToken_(token)) return json_({ error: 'Belum login' });
     var q = parseQuery_(r.split('?')[1] || '');
     return teks_(eksporCSV_(bacaDB_(), q.jenis || 'transaksi', q.dari || '', q.sampai || ''));
   }
@@ -67,8 +81,6 @@ function doGet(e) {
     var val = prop.getProperty('res_' + rid);
     if (!val) return json_({ error: 'Hasil tidak ditemukan' });
     prop.deleteProperty('res_' + rid);
-    /* Dukung JSONP: website pelanggan (domain lain) perlu memastikan
-       pesanannya benar-benar tersimpan, bukan hanya "terkirim". */
     var cbRes = String(p.callback || '');
     if (cbRes && /^[A-Za-z_$][\\w$]*$/.test(cbRes)) return teks_(cbRes + '(' + val + ');');
     return teks_(val);
@@ -81,11 +93,12 @@ function doGet(e) {
 }
 
 function doPost(e) {
-  var rid = '', out = {};
+  var rid = '', out = {}, direct = false;
   try {
     var b = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var p = (e && e.parameter) || {};
     rid = b.rid || p.rid || '';
+    direct = !!b.direct || !!p.direct;
     out = prosesPost_(b, p);
   } catch (err) {
     out = { error: String((err && err.message) || err) };
@@ -93,8 +106,9 @@ function doPost(e) {
   if (rid) {
     try { PropertiesService.getScriptProperties().setProperty('res_' + rid, JSON.stringify(out)); } catch (e) {}
   }
-  /* Web app selalu meng-redirect POST; hasil diambil lewat GET /api/result?rid=... */
-  return json_({ ok: true });
+  /* Web app meng-redirect POST; hasil diambil lewat GET /api/result?rid=...
+     APK (native) memakai direct:true supaya dapat hasil langsung tanpa redirect. */
+  return json_(direct ? out : { ok: true });
 }
 function prosesPost_(b, p) {
   var r = b.r || p.r || '';

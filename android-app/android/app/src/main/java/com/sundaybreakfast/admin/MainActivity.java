@@ -37,8 +37,11 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -71,21 +74,32 @@ public class MainActivity extends BridgeActivity {
         void selesai(boolean ok, String pesan, int state);
     }
 
-    @Override
+        @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         WebView web = getBridge().getWebView();
         try {
             WebSettings st = web.getSettings();
-            /* Admin harus selalu memakai versi terbaru dari server: cache lama
-               membuat fitur baru (auto-save stok) tidak aktif di HP. */
             st.setCacheMode(WebSettings.LOAD_NO_CACHE);
             st.setDomStorageEnabled(true);
             st.setDatabaseEnabled(true);
+            st.setAllowFileAccess(true);
+            st.setAllowContentAccess(true);
+            st.setJavaScriptEnabled(true);
         } catch (Exception ignored) {}
+        web.getSettings().setJavaScriptEnabled(true);
         web.addJavascriptInterface(new PrinterBridge(), "SundayPrinter");
         web.addJavascriptInterface(new FileBridge(), "SundayFile");
         web.addJavascriptInterface(new NotifBridge(), "SundayNotify");
+        final WebView webAman = web;
+        new Handler(getMainLooper()).postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (webAman.getProgress() < 100) webAman.reload();
+                } catch (Exception ignored) {}
+            }
+        }, 10000);
         mintaIzinBluetoothJikaPerlu();
         mintaIzinNotifikasiJikaPerlu();
         PesananNotif.jadwalkan(this);
@@ -138,6 +152,8 @@ public class MainActivity extends BridgeActivity {
             return url.startsWith("https://script.google.com/macros/s/")
                     || url.startsWith("https://script.googleusercontent.com/")
                     || url.contains(".googleusercontent.com/")
+                    || url.startsWith("https://localhost/")
+                    || url.startsWith("http://localhost/")
                     || url.startsWith("http://localhost:3000/admin");
         } catch (Throwable e) {
             /* Jangan blokir bridge karena gagal baca URL; bridge tetap butuh PIN/login. */
@@ -825,6 +841,51 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public boolean isAvailable() {
             return true;
+        }
+
+        @JavascriptInterface
+        public String request(String url, String jsonBody) {
+            boolean get = jsonBody != null && jsonBody.contains("\"__get\":1");
+            String current = url;
+            for (int langkah = 0; langkah < 6; langkah++) {
+                HttpURLConnection conn = null;
+                try {
+                    conn = (HttpURLConnection) new URL(current).openConnection();
+                    conn.setConnectTimeout(20000);
+                    conn.setReadTimeout(25000);
+                    conn.setInstanceFollowRedirects(false);
+                    if (get) {
+                        conn.setRequestMethod("GET");
+                    } else {
+                        conn.setRequestMethod("POST");
+                        conn.setDoOutput(true);
+                        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                        OutputStream os = conn.getOutputStream();
+                        os.write(String.valueOf(jsonBody == null ? "{}" : jsonBody).getBytes("UTF-8"));
+                        os.close();
+                    }
+                    int rc = conn.getResponseCode();
+                    if (rc == HttpURLConnection.HTTP_MOVED_TEMP || rc == HttpURLConnection.HTTP_MOVED_PERM
+                            || rc == 303 || rc == 307 || rc == 308) {
+                        String loc = conn.getHeaderField("Location");
+                        conn.disconnect();
+                        if (loc == null || loc.isEmpty()) return "{\"error\":\"Redirect tanpa lokasi\"}";
+                        current = new URL(new URL(current), loc).toString();
+                        /* Setelah redirect 302/303, Apps Script menerima GET pada echo URL. */
+                        if (rc == 302 || rc == 303) get = true;
+                        continue;
+                    }
+                    InputStream is = (rc >= 200 && rc < 300) ? conn.getInputStream() : conn.getErrorStream();
+                    if (is == null) return "{\"error\":\"HTTP " + rc + "\"}";
+                    java.util.Scanner s = new java.util.Scanner(is, "UTF-8").useDelimiter("\\A");
+                    return s.hasNext() ? s.next() : "";
+                } catch (Exception e) {
+                    return "{\"error\":\"" + String.valueOf(e.getMessage()).replace("\\", "\\\\").replace("\"", "\\\"") + "\"}";
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+            }
+            return "{\"error\":\"Terlalu banyak redirect\"}";
         }
 
         @JavascriptInterface
